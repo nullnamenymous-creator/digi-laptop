@@ -4237,7 +4237,7 @@ async function reportsPage(page) {
   else if (range === 'monthly') { start.setMonth(start.getMonth() - 11, 1); start.setHours(0,0,0,0); }
   else { start.setFullYear(start.getFullYear() - 4, 0, 1); start.setHours(0,0,0,0); }
 
-  let salesQuery = supabase.from('sales').select('id,branch_id,receipt_number,customer_name,total,discount_amount,referral_source,referral_note,paid_amount,payment_method,created_at,branches(name),sale_commissions(mediator_name,amount,settlement_method),sale_items(quantity,unit_price,line_total,products(cost_price),stock_items(acquisition_cost,stock_repairs(status,labor_cost,stock_repair_parts(cost))))').gte('created_at', start.toISOString()).order('created_at', { ascending: false });
+  let salesQuery = supabase.from('sales').select('id,branch_id,receipt_number,customer_name,total,discount_amount,referral_source,referral_note,paid_amount,payment_method,created_at,branches(name),sale_commissions(mediator_name,amount,settlement_method),sale_items(quantity,unit_price,line_total,product_name,products(name,cost_price),stock_items(barcode,acquisition_cost,stock_repairs(status,labor_cost,stock_repair_parts(cost))))').gte('created_at', start.toISOString()).order('created_at', { ascending: false });
   let cashQuery = supabase.from('cash_transactions').select('id,branch_id,direction,category,amount,description,source_type,created_at,branches(name)').gte('created_at', start.toISOString()).order('created_at', { ascending: false });
   let returnsQuery = supabase.from('sale_returns').select('id,branch_id,sale_id,sale_item_id,return_number,mode,disposition,reason,original_amount,original_cost,replacement_product_name,replacement_barcode,replacement_price,replacement_cost,created_at,branches(name),sales(receipt_number,referral_source,referral_note)').gte('created_at', start.toISOString()).order('created_at', { ascending: false });
   let serviceQuery = supabase.from('service_tickets').select('id,branch_id,ticket_number,customer_name,final_cost,handed_over_at,branches(name),service_parts(cost)').eq('status','handed_over').gte('handed_over_at', start.toISOString()).order('handed_over_at', { ascending: false });
@@ -4327,6 +4327,7 @@ async function reportsPage(page) {
       ${financeSummaryCard('hpp', 'HPP terjual', money(hppTotal), 'Modal barang dan sparepart servis')}
       ${financeSummaryCard('net', 'Laba operasional (estimasi)', money(netProfit), `Biaya operasional ${money(expenseTotal)}`)}
     </div>
+    <section class="panel report-sales-list"><div class="panel-head"><div><div class="panel-title">Penjualan per transaksi</div><div class="panel-sub">Cari langsung dengan nomor nota, nama pembeli, atau nama laptop. Pilih tanggal untuk melihat transaksi pada hari tertentu.</div></div><div class="report-sales-filters"><input type="search" id="report-sales-search" class="search" placeholder="Cari no. nota, nama pembeli, laptop…" aria-label="Cari transaksi penjualan" /><label>Tanggal <input type="date" id="report-sales-date" /></label></div></div><div class="table-wrap"><table><thead><tr><th>TANGGAL / JAM</th><th>NO. NOTA</th><th>NAMA PEMBELI</th><th>BARANG</th><th>CABANG</th><th>PEMBAYARAN</th><th>TOTAL</th><th>DETAIL</th></tr></thead><tbody id="report-sales-body"></tbody></table></div><div class="report-sales-pagination"><span role="status" id="report-sales-count"></span><nav class="finance-table-pages" aria-label="Halaman transaksi penjualan"><button type="button" class="small-btn" id="report-sales-prev">Sebelumnya</button><span role="status" id="report-sales-page"></span><button type="button" class="small-btn" id="report-sales-next">Berikutnya</button></nav></div></section>
     <div class="cards cash-summary report-summary">
       ${financeSummaryCard('in', 'Kas masuk', money(sum('cashIn')), 'Uang diterima pada periode ini')}
       ${financeSummaryCard('out', 'Kas keluar', money(sum('cashOut')), 'Termasuk pembayaran pembelian stok')}
@@ -4422,6 +4423,30 @@ async function reportsPage(page) {
   if (state.profile.role === 'operator') page.querySelector('#report-range').disabled = true;
   page.querySelector('#report-range').addEventListener('change',event=>{location.hash=`reports?range=${event.target.value}&branch=${state.reportBranch||'all'}`;showPage('reports')});
   page.querySelector('#report-branch')?.addEventListener('change',event=>{state.reportBranch=event.target.value;location.hash=`reports?range=${range}&branch=${state.reportBranch}`;showPage('reports')});
+  const salesBody=page.querySelector('#report-sales-body'),salesSearch=page.querySelector('#report-sales-search'),salesDate=page.querySelector('#report-sales-date');
+  const salesCount=page.querySelector('#report-sales-count'),salesPage=page.querySelector('#report-sales-page'),salesPrev=page.querySelector('#report-sales-prev'),salesNext=page.querySelector('#report-sales-next');
+  const paymentNames={cash:'Tunai',transfer:'Transfer',qris:'QRIS',debit:'Kartu debit',other:'Lainnya'};
+  let reportSalesPage=0;
+  const renderReportSales=()=>{
+    const term=String(salesSearch.value||'').trim().toLocaleLowerCase('id-ID'),pickedDate=salesDate.value;
+    const matches=sales.filter(sale=>{
+      const products=(sale.sale_items||[]).map(line=>`${line.product_name||''} ${line.products?.name||''} ${line.stock_items?.barcode||''}`).join(' ');
+      const haystack=`${sale.receipt_number||''} ${sale.customer_name||''} ${sale.branches?.name||''} ${sale.payment_method||''} ${products}`.toLocaleLowerCase('id-ID');
+      return (!term||haystack.includes(term))&&(!pickedDate||new Date(sale.created_at).toLocaleDateString('sv-SE')===pickedDate);
+    });
+    const pageSize=10,totalPages=Math.max(1,Math.ceil(matches.length/pageSize));reportSalesPage=Math.min(reportSalesPage,totalPages-1);
+    const first=reportSalesPage*pageSize,visible=matches.slice(first,first+pageSize);
+    salesBody.innerHTML=visible.map(sale=>`<tr><td>${new Date(sale.created_at).toLocaleString('id-ID')}</td><td class="product-name">${esc(sale.receipt_number)}</td><td>${esc(sale.customer_name||'Pembeli umum')}</td><td>${esc((sale.sale_items||[]).map(line=>`${line.product_name||line.products?.name||'Barang'} × ${line.quantity}`).join(', ')||'—')}</td><td>${esc(sale.branches?.name||branchName(sale.branch_id))}</td><td>${esc(paymentNames[sale.payment_method]||sale.payment_method||'—')}<div class="field-hint">${Number(sale.paid_amount||0)>=Number(sale.total||0)?'Lunas':`Terbayar ${money(sale.paid_amount)} · sisa ${money(Number(sale.total)-Number(sale.paid_amount))}`}</div></td><td><b>${money(sale.total)}</b></td><td><button type="button" class="small-btn" data-report-transaction="${sale.id}">Lihat nota</button></td></tr>`).join('')||`<tr><td colspan="8"><div class="empty">${term||pickedDate?'Transaksi tidak ditemukan. Coba kata kunci atau tanggal lain.':'Belum ada penjualan pada periode ini.'}</div></td></tr>`;
+    salesCount.textContent=`${matches.length} transaksi${term||pickedDate?` ditemukan · dari ${sales.length}`:''}`;
+    salesPage.textContent=matches.length?`Halaman ${reportSalesPage+1} dari ${totalPages}`:'';
+    salesPrev.disabled=reportSalesPage===0;salesNext.disabled=reportSalesPage>=totalPages-1;
+    salesBody.querySelectorAll('[data-report-transaction]').forEach(button=>button.addEventListener('click',()=>openSaleReceipt(button.dataset.reportTransaction,button)));
+  };
+  salesSearch.addEventListener('input',()=>{reportSalesPage=0;renderReportSales();});
+  salesDate.addEventListener('change',()=>{reportSalesPage=0;renderReportSales();});
+  salesPrev.addEventListener('click',()=>{reportSalesPage--;renderReportSales();});
+  salesNext.addEventListener('click',()=>{reportSalesPage++;renderReportSales();});
+  renderReportSales();
   const cashIn = cashRows.filter((row) => row.direction === 'income');
   const cashOut = cashRows.filter((row) => row.direction === 'expense');
   const productRows = [...saleRows, ...returnRows];
