@@ -720,12 +720,17 @@ async function showBestSellingProducts(panel) {
 
 async function centralDashboardPage(page) {
   const branchId = state.branchId;
-  const [stock, intake, transfers] = await Promise.all([
+  const financeMonthStart=new Date();financeMonthStart.setDate(1);financeMonthStart.setHours(0,0,0,0);
+  const ownerCashPromise=state.profile.role==='owner'
+    ? fetchAllRows(supabase.from('cash_transactions').select('branch_id,direction,amount,branches(name)').gte('created_at',financeMonthStart.toISOString()))
+    : Promise.resolve([]);
+  const [stock, intake, transfers, ownerCash] = await Promise.all([
     fetchAllRows(supabase.from('stock_items').select('status,quantity').eq('branch_id', branchId)
       .in('status', ['pending_qc','repair_needed','repairing','waiting_parts','available','awaiting_qc_handover'])),
     fetchAllRows(supabase.from('intake_batches').select('unit_count').eq('branch_id', branchId).gte('created_at', dayStart())),
     fetchAllRows(supabase.from('stock_transfers').select('id,transfer_number,destination_branch_id,status,created_at,stock_transfer_items(quantity)')
       .eq('source_branch_id', branchId).in('status', ['in_transit','received']).order('created_at', { ascending: false })),
+    ownerCashPromise,
   ]);
   if (!page.isConnected || state.branchId !== branchId) return;
   const quantity = (...statuses) => stock.filter(row => statuses.includes(row.status)).reduce((total, row) => total + Number(row.quantity), 0);
@@ -741,13 +746,18 @@ async function centralDashboardPage(page) {
     if (transfer.status !== 'received') continue;
     received.set(transfer.destination_branch_id, (received.get(transfer.destination_branch_id) || 0) + 1);
   }
+  const financeByBranch=new Map(state.branches.map(branch=>[branch.id,{name:branch.name,income:0,expense:0,count:0}]));
+  ownerCash.forEach(entry=>{const row=financeByBranch.get(entry.branch_id)||{name:entry.branches?.name||branchName(entry.branch_id),income:0,expense:0,count:0};row[entry.direction]+=Number(entry.amount||0);row.count++;financeByBranch.set(entry.branch_id,row);});
+  const ownerCashIn=[...financeByBranch.values()].reduce((sum,row)=>sum+row.income,0),ownerCashOut=[...financeByBranch.values()].reduce((sum,row)=>sum+row.expense,0);
   const unitCount = row => (row.stock_transfer_items || []).reduce((total, item) => total + Number(item.quantity), 0);
+  const ownerFinanceOverview=state.profile.role==='owner'?`<section class="panel table-panel owner-finance-overview"><div class="panel-head"><div><div class="panel-title">Keuangan bulan ini · semua cabang</div><div class="panel-sub">Ringkasan kas yang benar-benar masuk dan keluar · ${financeMonthStart.toLocaleDateString('id-ID',{month:'long',year:'numeric'})}</div></div><button type="button" class="btn" data-owner-finance-open="all">Buka detail keuangan</button></div><div class="owner-finance-totals"><div><span>Kas masuk</span><b>${money(ownerCashIn)}</b></div><div><span>Kas keluar</span><b>${money(ownerCashOut)}</b></div><div><span>Kas bersih</span><b>${money(ownerCashIn-ownerCashOut)}</b></div></div><div class="table-wrap"><table><thead><tr><th>CABANG</th><th>TRANSAKSI</th><th>KAS MASUK</th><th>KAS KELUAR</th><th>KAS BERSIH</th><th></th></tr></thead><tbody>${[...financeByBranch.entries()].map(([id,row])=>`<tr><td class="product-name">${esc(row.name)}</td><td>${row.count}</td><td>${money(row.income)}</td><td>${money(row.expense)}</td><td><b>${money(row.income-row.expense)}</b></td><td><button type="button" class="small-btn" data-owner-finance-open="${id}">Lihat transaksi</button></td></tr>`).join('')}<tr class="owner-sales-total"><td class="product-name">TOTAL SEMUA CABANG</td><td>${ownerCash.length}</td><td>${money(ownerCashIn)}</td><td>${money(ownerCashOut)}</td><td><b>${money(ownerCashIn-ownerCashOut)}</b></td><td><button type="button" class="small-btn" data-owner-finance-open="all">Semua transaksi</button></td></tr></tbody></table></div></section>`:'';
   page.innerHTML = `${header('Operasional Cabang Pusat', 'Penerimaan, pemeriksaan, dan distribusi stok ke cabang penjualan.', '<button class="btn primary" data-open-transfer>Kirim ke cabang</button>')}
     <section class="panel"><form id="central-unit-finder" class="finder-controls"><input id="central-unit-search" type="search" placeholder="Cari unit dengan barcode / QR label" aria-label="Cari unit berdasarkan barcode" required /><button class="btn" type="submit">Cari unit</button></form></section>
     <section class="cards laptop-unit-summary">${cards.map(([label, count, action]) => `<button type="button" class="card unit-summary-button" data-central-page="${action}"><span class="card-label">${label}</span><span class="card-value">${count} <small>unit</small></span></button>`).join('')}</section>
     <div class="notice">${quantity('awaiting_qc_handover')} unit lolos QC menunggu penerimaan fisik, belum termasuk stok siap distribusi. <button class="small-btn" type="button" data-open-handover>Buka serah terima QC</button></div>
     ${canSelectBranches() ? branchStockSection : ''}
     ${canManage() ? bestSellingSection : ''}
+    ${ownerFinanceOverview}
     <section class="panel table-panel"><div class="panel-head"><div><div class="panel-title">Distribusi per cabang</div><div class="panel-sub">Jumlah mutasi masuk ke setiap cabang</div></div></div><div class="table-wrap"><table><thead><tr><th>Cabang tujuan</th><th>Menunggu diterima</th><th>Sudah diterima</th></tr></thead><tbody>${state.branches.filter(branch => !branch.is_central).map(branch => `<tr><td>${esc(branch.name)}</td><td>${pending.filter(row => row.destination_branch_id === branch.id).length}</td><td>${received.get(branch.id) || 0}</td></tr>`).join('')}</tbody></table></div></section>
     <section class="panel table-panel"><div class="panel-head"><div class="panel-title">Mutasi menunggu diterima</div></div><div class="table-wrap"><table><thead><tr><th>Nomor mutasi</th><th>Tujuan</th><th>Jumlah unit</th><th>Tanggal kirim</th></tr></thead><tbody>${pending.map(row => `<tr><td>${esc(row.transfer_number)}</td><td>${esc(branchName(row.destination_branch_id))}</td><td>${unitCount(row)}</td><td>${new Date(row.created_at).toLocaleString('id-ID')}</td></tr>`).join('') || '<tr><td colspan="4">Tidak ada mutasi dalam perjalanan.</td></tr>'}</tbody></table></div></section>`;
   page.querySelector('#central-unit-finder').addEventListener('submit',event=>{event.preventDefault();openStockByBarcode(page.querySelector('#central-unit-search').value.trim());});
@@ -757,6 +767,7 @@ async function centralDashboardPage(page) {
   showBestSellingProducts(page.querySelector('[data-best-selling]'));
   page.querySelector('[data-open-transfer]').addEventListener('click', transferModal);
   page.querySelector('[data-open-handover]').addEventListener('click', () => showPage('qc_handover'));
+  page.querySelectorAll('[data-owner-finance-open]').forEach(button=>button.addEventListener('click',()=>{state.financeBranch=button.dataset.ownerFinanceOpen;state.financeView={name:'cash',direction:'all'};showPage('finance');}));
   page.querySelectorAll('[data-central-page]').forEach(button => button.addEventListener('click', () => showPage(button.dataset.centralPage)));
 }
 
@@ -770,17 +781,24 @@ async function dashboardPage(page) {
   if (!ownerView) salesQuery = salesQuery.eq('branch_id', state.branchId);
   let recentSalesQuery = supabase.from('sales').select('receipt_number,customer_name,total,created_at,branch_id,branches(name)').order('created_at', { ascending: false }).limit(ownerView ? 12 : 4);
   if (!ownerView) recentSalesQuery = recentSalesQuery.eq('branch_id', state.branchId);
-  const [stock, laptopStock, services, sales, recentServices, recentSales, inventoryData] = await Promise.all([
+  const dashboardMonthStart=new Date();dashboardMonthStart.setDate(1);dashboardMonthStart.setHours(0,0,0,0);
+  let ownerCashQuery=supabase.from('cash_transactions').select('branch_id,direction,amount,branches(name)').gte('created_at',dashboardMonthStart.toISOString());
+  if(!ownerView)ownerCashQuery=ownerCashQuery.eq('branch_id',state.branchId);
+  const [stock, laptopStock, services, sales, recentServices, recentSales, inventoryData, ownerCash] = await Promise.all([
     fetchAllRows(stockQuery), fetchAllRows(laptopStockQuery), fetchAllRows(serviceQuery), fetchAllRows(salesQuery),
     supabase.from('service_tickets').select('ticket_number,customer_name,device_name,status,created_at').eq('branch_id', state.branchId).order('created_at', { ascending: false }).limit(4),
     recentSalesQuery,
     fetchInventory(),
+    ownerView?fetchAllRows(ownerCashQuery):Promise.resolve([]),
   ]);
   const unitCount = stock.reduce((sum, row) => sum + Number(row.quantity || 0), 0);
   const activeServices = services.length;
   const salesTotal = sales.reduce((sum, row) => sum + Number(row.total || 0), 0);
   const branchSales = new Map();
   sales.forEach((row) => { const id = row.branch_id; const item = branchSales.get(id) || { name: row.branches?.name || branchName(id), total: 0, count: 0 }; item.total += Number(row.total || 0); item.count += 1; branchSales.set(id, item); });
+  const ownerFinanceTotals=new Map(state.branches.map(branch=>[branch.id,{name:branch.name,income:0,expense:0,count:0}]));
+  ownerCash.forEach(entry=>{const row=ownerFinanceTotals.get(entry.branch_id)||{name:entry.branches?.name||branchName(entry.branch_id),income:0,expense:0,count:0};row[entry.direction]+=Number(entry.amount||0);row.count++;ownerFinanceTotals.set(entry.branch_id,row);});
+  const ownerFinanceIncome=[...ownerFinanceTotals.values()].reduce((sum,row)=>sum+row.income,0),ownerFinanceExpense=[...ownerFinanceTotals.values()].reduce((sum,row)=>sum+row.expense,0);
   const readyCount = services.filter((row) => row.status === 'ready').length || 0;
   const laptopBrandCounts = new Map();
   laptopStock.forEach((row) => { const brand = row.products?.brand || 'Lainnya'; laptopBrandCounts.set(brand, (laptopBrandCounts.get(brand) || 0) + Number(row.quantity || 0)); });
@@ -799,11 +817,13 @@ async function dashboardPage(page) {
     ...(recentServices.data || []).map((row) => ({ date: row.created_at, icon: '⌁', title: `Servis · ${row.ticket_number}`, detail: `${row.customer_name} · ${statusText[row.status]}` })),
   ].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 6);
   const ownerBranchSales = ownerView ? `<section class="panel table-panel owner-branch-sales"><div class="panel-head"><div><div class="panel-title">Penjualan hari ini per cabang</div><div class="panel-sub">Omzet dan jumlah transaksi semua cabang · ${new Date().toLocaleDateString('id-ID')}</div></div><span class="insight-tag">${state.branches.length} CABANG</span></div><div class="table-wrap"><table><thead><tr><th>CABANG</th><th>TRANSAKSI</th><th>PENJUALAN HARI INI</th></tr></thead><tbody>${state.branches.map((branch) => { const item = branchSales.get(branch.id) || { total: 0, count: 0 }; return `<tr><td class="product-name">${esc(branch.name)}</td><td>${item.count}</td><td><b>${money(item.total)}</b></td></tr>`; }).join('')}<tr class="owner-sales-total"><td class="product-name">TOTAL SEMUA CABANG</td><td>${sales.length}</td><td><b>${money(salesTotal)}</b></td></tr></tbody></table></div></section>` : '';
+  const ownerFinanceSection=ownerView?`<section class="panel table-panel owner-finance-overview"><div class="panel-head"><div><div class="panel-title">Keuangan bulan ini · semua cabang</div><div class="panel-sub">Kas yang benar-benar masuk dan keluar pada ${dashboardMonthStart.toLocaleDateString('id-ID',{month:'long',year:'numeric'})}.</div></div><button type="button" class="btn" data-owner-finance-open="all">Lihat rincian keuangan</button></div><div class="owner-finance-totals"><div><span>Kas masuk</span><b>${money(ownerFinanceIncome)}</b></div><div><span>Kas keluar</span><b>${money(ownerFinanceExpense)}</b></div><div><span>Kas bersih</span><b>${money(ownerFinanceIncome-ownerFinanceExpense)}</b></div></div><div class="table-wrap"><table><thead><tr><th>CABANG</th><th>JUMLAH TRANSAKSI</th><th>KAS MASUK</th><th>KAS KELUAR</th><th>BERSIH</th><th>DETAIL</th></tr></thead><tbody>${[...ownerFinanceTotals.entries()].map(([id,row])=>`<tr><td class="product-name">${esc(row.name)}</td><td>${row.count}</td><td>${money(row.income)}</td><td>${money(row.expense)}</td><td><b>${money(row.income-row.expense)}</b></td><td><button type="button" class="small-btn" data-owner-finance-open="${id}">Lihat transaksi</button></td></tr>`).join('')}<tr class="owner-sales-total"><td class="product-name">TOTAL SEMUA CABANG</td><td>${ownerCash.length}</td><td>${money(ownerFinanceIncome)}</td><td>${money(ownerFinanceExpense)}</td><td><b>${money(ownerFinanceIncome-ownerFinanceExpense)}</b></td><td><button type="button" class="small-btn" data-owner-finance-open="all">Semua transaksi</button></td></tr></tbody></table></div></section>`:'';
   page.innerHTML = `<div class="page-head dashboard-slogan"><div><h1>Laptop pilihan untuk <em>kerja, belajar,</em> dan berkarya setiap hari.</h1></div>${state.profile.role === 'operator' ? '<button class="btn primary" data-go="cashier">＋ Transaksi baru</button>' : ''}</div>
     <section class="panel dashboard-finder"><div class="finder-controls"><input id="finder-search" type="search" placeholder="Cari produk, merek, SKU, barcode, atau nomor seri…" aria-label="Cari produk, merek, SKU, barcode, atau nomor seri" /></div><div id="finder-results" aria-live="polite"></div></section>
         <div class="cards"><button type="button" class="card dashboard-summary-button" data-dashboard-card="sales"><span class="card-label">${ownerView ? 'Penjualan semua cabang' : 'Penjualan hari ini'}<span class="card-icon">↗</span></span><span class="card-value">${money(salesTotal)}</span><span class="card-sub">${ownerView ? 'Akumulasi cabang hari ini' : 'Data transaksi tersimpan'}</span></button><button type="button" class="card dashboard-summary-button" data-dashboard-card="stock"><span class="card-label">Total unit siap jual<span class="card-icon">▤</span></span><span class="card-value">${unitCount} <small style="font-size:11px;font-weight:500">unit</small></span><span class="card-sub">${laptopUnitCount} laptop · ${esc(branchName(state.branchId))}</span></button><button type="button" class="card dashboard-summary-button" data-dashboard-card="service"><span class="card-label">Servis berjalan<span class="card-icon">⌁</span></span><span class="card-value">${activeServices}</span><span class="card-sub">${readyCount} siap diserahkan</span></button><button type="button" class="card dashboard-summary-button" data-dashboard-card="branches"><span class="card-label">Jumlah cabang<span class="card-icon">⌂</span></span><span class="card-value">${state.branches.length}</span><span class="card-sub">Terhubung ke database pusat</span></button></div>
     ${canSelectBranches() ? branchStockSection : ''}
     ${ownerBranchSales}
+    ${ownerFinanceSection}
     <div class="dashboard-insights">${bestSellingSection}<section class="panel insight-panel"><div class="panel-head"><div><div class="panel-title">Stok laptop</div><div class="panel-sub">Unit siap dijual di ${esc(branchName(state.branchId))}</div></div><button class="link-button" data-go="inventory">Lihat stok →</button></div><div class="laptop-stock-total"><strong>${laptopUnitCount.toLocaleString('id-ID')}</strong><span>unit tersedia</span></div><div class="brand-stock-list">${laptopBrandRows || '<div class="empty"><b>Belum ada laptop siap jual</b>Unit laptop akan dihitung setelah lolos QC.</div>'}</div></section></div>
     <div class="grid"><section class="panel"><div class="panel-head"><div><div class="panel-title">Aktivitas terbaru</div><div class="panel-sub">Transaksi dan tiket servis cabang ini</div></div></div>${recent.length ? `<div class="table-wrap"><table><thead><tr><th>AKTIVITAS</th><th>DETAIL</th><th>WAKTU</th></tr></thead><tbody>${recent.map((row) => `<tr><td class="product-name">${esc(row.title)}</td><td>${esc(row.detail)}</td><td>${new Date(row.date).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty"><b>Belum ada aktivitas</b>Transaksi dan servis baru akan muncul di sini.</div>'}</section><section class="panel"><div class="panel-head"><div><div class="panel-title">Akses cepat</div><div class="panel-sub">${state.profile.role === 'owner' ? 'Pemantauan dan pengelolaan toko' : 'Pekerjaan sehari-hari'}</div></div></div><div class="quick-links">${(state.profile.role === 'owner' ? [['receiving','▤','Penerimaan & barcode','Buat batch dan cetak label unit'],['inventory','▧','Produk & stok','Pantau stok semua cabang'],['finance','Rp','Keuangan','Lihat pemasukan dan pengeluaran']] : [['receiving','▤','Penerimaan & barcode','Buat batch dan cetak label unit'],['inventory','▧','Produk & stok','Kelola stok cabang'],['cashier','▣','Buka kasir','Catat penjualan dan pembayaran'],['service','⌁','Servis pelanggan','Buat tiket dan foto kondisi']]).filter(([key]) => rolePages().includes(key)).map(([key,icon,label,description]) => `<button class="quick-link" data-go="${key}"><span>${icon}</span><div><b>${label}</b><small>${description}</small></div><span>→</span></button>`).join('')}</div></section></div>`;
   if (canManage()) page.insertAdjacentHTML('beforeend', ownerReferralSection);
@@ -817,6 +837,9 @@ async function dashboardPage(page) {
     }
     openDashboardDetails('Penjualan hari ini', sales, (row) => `${esc(row.receipt_number)} · ${money(row.total)}`);
   });
+  page.querySelectorAll('[data-owner-finance-open]').forEach(button=>button.addEventListener('click',()=>{
+    state.financeBranch=button.dataset.ownerFinanceOpen;state.financeView={name:'cash',direction:'all'};showPage('finance');
+  }));
   page.querySelector('[data-dashboard-card="stock"]').addEventListener('click', () => {
     state.inventorySearchQuery = '';
     state.inventoryFilters = { 'inventory-stock': 'available' };
@@ -4790,7 +4813,23 @@ async function financePage(page) {
   cash.forEach((entry) => { const id = entry.branch_id; const row = branchTotals.get(id) || { name: entry.branches?.name || branchName(id), income: 0, expense: 0 }; row[entry.direction] += Number(entry.amount); branchTotals.set(id,row); });
   const options = `<option value="all" ${filter === 'all' ? 'selected' : ''}>Semua cabang</option>${state.branches.map((branch) => `<option value="${branch.id}" ${filter === branch.id ? 'selected' : ''}>${esc(branch.name)}</option>`).join('')}`;
   const branchControl = canManage() ? `<select id="finance-branch" class="branch-select">${options}</select>` : '';
-  const activityRows = cash.map((entry) => `<tr data-cash-direction="${esc(entry.direction)}"><td class="product-name">${new Date(entry.created_at).toLocaleDateString('id-ID')}<div class="field-hint">${esc(entry.branches?.name || branchName(entry.branch_id))}</div></td><td>${esc(entry.category)}</td><td>${esc(entry.description || entry.customers?.name || entry.suppliers?.name || '—')}</td><td><span class="pill ${entry.direction === 'income' ? 'blue' : 'warn'}">${entry.direction === 'income' ? 'Masuk' : 'Keluar'}</span></td><td>${money(entry.amount)}</td></tr>`).join('');
+  const salesById=new Map(sales.map(sale=>[sale.id,sale]));
+  const servicesById=new Map(services.map(ticket=>[ticket.id,ticket]));
+  const cashSourceLabel={sale:'Penjualan laptop',sale_return:'Retur / tukar barang',service_ticket:'Servis pelanggan',intake_batch:'Pembelian stok',stock_repair:'Biaya sparepart repair',stock_repair_labor:'Ongkos jasa repair',stock_repair_external_part:'Pembelian sparepart luar',sale_commission:'Komisi mediator',manual:'Catatan manual'};
+  const cashDetails=entry=>{
+    const sale=entry.source_type==='sale'||entry.source_type==='sale_commission'?salesById.get(entry.source_id):null;
+    const service=entry.source_type==='service_ticket'?servicesById.get(entry.source_id):null;
+    const party=entry.customers?.name||entry.suppliers?.name||sale?.customers?.name||sale?.customer_name||service?.customer_name||'';
+    const source=entry.source_type==='intake_batch'?(entry.suppliers?.name?`Supplier: ${entry.suppliers.name}`:'Pembelian supplier'):
+      sale?`Nota ${sale.receipt_number}${party?` · Pembeli: ${party}`:''}`:
+      service?`Tiket ${service.ticket_number}${party?` · Pelanggan: ${party}`:''}`:
+      party?`${entry.customers?.name?'Pelanggan':'Supplier'}: ${party}`:(entry.description||'—');
+    return {sale,service,party,source,sourceLabel:cashSourceLabel[entry.source_type]||'Transaksi kas'};
+  };
+  const activityRows = cash.map((entry) => {
+    const detail=cashDetails(entry),searchText=[entry.category,entry.description,entry.source_type,entry.source_id,entry.branches?.name,detail.source,detail.party,detail.sale?.receipt_number].join(' ').toLocaleLowerCase('id-ID');
+    return `<tr data-cash-direction="${esc(entry.direction)}" data-cash-date="${new Date(entry.created_at).toLocaleDateString('sv-SE')}" data-cash-search="${esc(searchText)}" data-cash-id="${entry.id}"><td class="product-name">${new Date(entry.created_at).toLocaleString('id-ID')}<div class="field-hint">${esc(entry.branches?.name || branchName(entry.branch_id))}</div></td><td>${esc(entry.category)}</td><td>${esc(detail.source)}<div class="field-hint">${esc(entry.description||detail.sourceLabel)}</div></td><td><span class="pill ${entry.direction === 'income' ? 'blue' : 'warn'}">${entry.direction === 'income' ? 'Masuk' : 'Keluar'}</span></td><td><b>${money(entry.amount)}</b></td><td><button type="button" class="small-btn" data-cash-detail="${entry.id}">Lihat detail</button></td></tr>`;
+  }).join('');
   page.innerHTML = `${header('Keuangan cabang', `Arus kas bulan ${monthStart.toLocaleDateString('id-ID',{month:'long',year:'numeric'})}. Pemasukan dan pengeluaran dihitung dari uang yang benar-benar dibayar.`, `${branchControl}<button class="btn" id="add-income">＋ Pemasukan</button><button class="btn primary" id="add-expense">− Pengeluaran</button>`)}
     <div class="cards finance-summary">
       ${financeSummaryCard('income', 'Kas masuk bulan ini', money(incomes), 'Penjualan dibayar, cicilan, dan pemasukan lain')}
@@ -4813,36 +4852,43 @@ async function financePage(page) {
       <div class="table-wrap"><table><thead><tr><th>MEDIATOR</th><th>NOTA</th><th>CABANG</th><th>KOMISI</th><th></th></tr></thead>
       <tbody>${commissions.map(entry => `<tr><td>${esc(entry.mediator_name)}</td><td>${esc(entry.sales?.receipt_number || '-')}</td><td>${esc(branchName(entry.branch_id))}</td><td>${money(entry.amount)}</td><td><button class="small-btn" data-settle-commission="${entry.sale_id}">Catat pembayaran</button></td></tr>`).join('') || '<tr><td colspan="5"><div class="empty">Tidak ada komisi belum dibayar.</div></td></tr>'}</tbody></table></div>
     </section>
-    <section class="panel table-panel" data-finance-view="cash" style="margin-top:14px"><div class="panel-head"><div><div class="panel-title">Arus kas bulan ini</div><div class="panel-sub" data-cash-total></div></div><div class="finance-cash-filter" role="group" aria-label="Arah arus kas">
+    <section class="panel table-panel finance-ledger" data-finance-view="cash" style="margin-top:14px"><div class="panel-head"><div><div class="panel-title">Rincian transaksi keuangan bulan ini</div><div class="panel-sub" data-cash-total></div></div><div class="finance-ledger-tools"><input type="search" class="search" id="finance-cash-search" placeholder="Cari nota, pembeli, supplier, keterangan…" aria-label="Cari transaksi keuangan" /><label>Tanggal <input type="date" id="finance-cash-date" /></label><div class="finance-cash-filter" role="group" aria-label="Arah arus kas">
       <button type="button" class="small-btn" data-cash-filter="all">Semua</button><button type="button" class="small-btn" data-cash-filter="income">Masuk</button><button type="button" class="small-btn" data-cash-filter="expense">Keluar</button>
-    </div></div><div class="table-wrap"><table><thead><tr><th>TANGGAL / CABANG</th><th>KATEGORI</th><th>KETERANGAN</th><th>ARAH</th><th>NOMINAL</th></tr></thead><tbody>${activityRows}<tr data-cash-empty hidden><td colspan="5"><div class="empty">Belum ada catatan kas untuk pilihan ini.</div></td></tr></tbody></table></div></section>`;
+    </div></div><div class="table-wrap"><table><thead><tr><th>TANGGAL / JAM · CABANG</th><th>KATEGORI</th><th>DETAIL TRANSAKSI</th><th>ARAH</th><th>NOMINAL</th><th></th></tr></thead><tbody>${activityRows}<tr data-cash-empty hidden><td colspan="6"><div class="empty">Belum ada catatan kas untuk pilihan ini.</div></td></tr></tbody></table></div></section>`;
   const views = [...page.querySelectorAll('[data-finance-view]')];
   const viewTabs = [...page.querySelectorAll('[data-finance-tab]')];
   const cashView = page.querySelector('[data-finance-view="cash"]');
   const cashTable = cashView.querySelector('.table-wrap');
   const cashTableRows = [...cashTable.querySelectorAll('[data-cash-direction]')];
   const cashFilters = [...cashView.querySelectorAll('[data-cash-filter]')];
+  const cashSearch=page.querySelector('#finance-cash-search'),cashDate=page.querySelector('#finance-cash-date');
+  const renderCashLedger=(direction='all')=>{
+    cashView.querySelector('.finance-table-pages')?.remove();
+    const term=String(cashSearch.value||'').trim().toLocaleLowerCase('id-ID'),date=cashDate.value;
+    const matches=cashTableRows.filter(row=>(direction==='all'||row.dataset.cashDirection===direction)&&(!term||row.dataset.cashSearch.includes(term))&&(!date||row.dataset.cashDate===date));
+    cashTableRows.forEach(row=>{row.hidden=!matches.includes(row);});
+    cashView.querySelector('[data-cash-empty]').hidden=matches.length>0;
+    cashFilters.forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.cashFilter===direction)));
+    cashView.querySelector('[data-cash-total]').textContent=direction==='income'?`Total masuk ${money(incomes)} · ${matches.length} transaksi ditemukan`
+      :direction==='expense'?`Total keluar ${money(expenses)} · ${matches.length} transaksi ditemukan`
+      :`Masuk ${money(incomes)} · Keluar ${money(expenses)} · Bersih ${money(incomes-expenses)} · ${matches.length} transaksi ditemukan`;
+    bindRecordPages(cashTable,matches);
+  };
   const cachedView = state.financeView;
   const selectView = (name, direction = 'all') => {
     state.financeView = { name, direction };
     views.forEach((view) => { view.hidden = name !== 'all' && view.dataset.financeView !== name; });
     viewTabs.forEach((tab) => tab.setAttribute('aria-pressed', String(tab.dataset.financeTab === name)));
     if (name !== 'cash' && name !== 'all') return;
-    cashView.querySelector('.finance-table-pages')?.remove();
-    const matches = cashTableRows.filter((row) => direction === 'all' || row.dataset.cashDirection === direction);
-    cashTableRows.forEach((row) => { row.hidden = direction !== 'all' && row.dataset.cashDirection !== direction; });
-    cashView.querySelector('[data-cash-empty]').hidden = matches.length > 0;
-    cashFilters.forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.cashFilter === direction)));
-    cashView.querySelector('[data-cash-total]').textContent = direction === 'income' ? `Total masuk ${money(incomes)}`
-      : direction === 'expense' ? `Total keluar ${money(expenses)}`
-      : `Masuk ${money(incomes)} · Keluar ${money(expenses)} · Bersih ${money(incomes-expenses)}`;
-    bindRecordPages(cashTable, matches);
+    renderCashLedger(direction);
   };
   views.filter((view) => view !== cashView).forEach((view) => {
     bindRecordPages(view.querySelector('.table-wrap'), [...view.querySelectorAll('tbody tr')]);
   });
   viewTabs.forEach((tab) => tab.addEventListener('click', () => selectView(tab.dataset.financeTab)));
   cashFilters.forEach((button) => button.addEventListener('click', () => selectView('cash', button.dataset.cashFilter)));
+  cashSearch.addEventListener('input',()=>renderCashLedger(state.financeView?.direction||'all'));
+  cashDate.addEventListener('change',()=>renderCashLedger(state.financeView?.direction||'all'));
   page.querySelectorAll('[data-finance-metric]').forEach((card) => card.addEventListener('click', () => {
     const metric = card.dataset.financeMetric;
     if (['receivables', 'commissions'].includes(metric)) selectView(metric);
@@ -4855,6 +4901,13 @@ async function financePage(page) {
   page.querySelector('#add-expense').addEventListener('click', () => cashEntryModal('expense'));
   page.querySelector('#add-income').addEventListener('click', () => cashEntryModal('income'));
   page.querySelectorAll('[data-collect]').forEach((button) => button.addEventListener('click', () => { const entry = receivables.find((item) => item.id === button.dataset.collect); partyPaymentModal(button.dataset.source, entry, entry.remaining); }));
+  page.querySelectorAll('[data-cash-detail]').forEach(button=>button.addEventListener('click',()=>{
+    const entry=cash.find(item=>item.id===button.dataset.cashDetail);if(!entry)return;
+    const detail=cashDetails(entry);const saleButton=detail.sale?`<button type="button" class="btn primary" data-cash-open-sale="${detail.sale.id}">Buka nota penjualan</button>`:'';
+    const rows=[['Waktu',new Date(entry.created_at).toLocaleString('id-ID')],['Cabang',entry.branches?.name||branchName(entry.branch_id)],['Jenis transaksi',detail.sourceLabel],['Kategori',entry.category],['Arah kas',entry.direction==='income'?'Kas masuk':'Kas keluar'],['Nominal',money(entry.amount)],['Referensi',detail.source],['Keterangan',entry.description||'—']];
+    const host=openModal('Detail transaksi keuangan',detail.source,`<dl class="finance-detail-totals">${rows.map(([label,value])=>`<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>${saleButton}`,null);
+    host.querySelector('[data-cash-open-sale]')?.addEventListener('click',event=>openSaleReceipt(event.currentTarget.dataset.cashOpenSale,event.currentTarget));
+  }));
   page.querySelectorAll('[data-settle-commission]').forEach((button) => button.addEventListener('click', async () => {
     const entry = commissions.find(item => item.sale_id === button.dataset.settleCommission);
     if (!window.confirm(`Catat pembayaran ${money(entry.amount)} kepada ${entry.mediator_name}?`)) return;

@@ -1637,6 +1637,17 @@ button.storefront-card:focus-visible { outline: 2px solid #17633e; outline-offse
 .finance-view-tabs, .finance-cash-filter, .finance-table-pages {
   display: flex; align-items: center; flex-wrap: wrap; gap: 7px;
 }
+.finance-ledger .panel-head { align-items: flex-start; }
+.owner-finance-overview { margin: 14px 0; }
+.owner-finance-overview .panel-head { align-items: center; }
+.owner-finance-totals { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; padding: 0 12px 12px; }
+.owner-finance-totals > div { display: grid; gap: 5px; padding: 10px 12px; border: 1px solid #dce6dc; background: #f5f8f4; }
+.owner-finance-totals span { color: #718075; font-size: 11px; }
+.owner-finance-totals b { color: #183d2c; font-size: 17px; font-variant-numeric: tabular-nums; }
+.finance-ledger-tools { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.finance-ledger-tools > .search { width: min(320px, 36vw); min-height: 36px; }
+.finance-ledger-tools > label { display: flex; align-items: center; gap: 6px; color: #69766d; font-size: 11px; }
+.finance-ledger-tools input[type="date"] { min-height: 36px; padding: 4px 8px; border: 1px solid #ccd5cd; background: #fff; color: #3f4c43; font: inherit; }
 .finance-view-tabs { margin: 12px 0; }
 .finance-view-tabs [aria-pressed="true"], .finance-cash-filter [aria-pressed="true"] {
   background: #144e36; color: #fff; border-color: #144e36;
@@ -2027,6 +2038,15 @@ body:has(.modal-backdrop, dialog[open], .prayer-panel:not([hidden])) .guardian-w
   .app .panel-head { align-items: stretch; gap: 8px; }
   .app .panel-head > .search, .app .panel-head > .field { flex: 1 1 100%; width: 100%; }
   .app .panel-head .panel-sub { line-height: 1.5; }
+  .finance-ledger .panel-head { align-items: stretch; }
+  .owner-finance-overview .panel-head { align-items: stretch; }
+  .owner-finance-overview .panel-head > .btn { width: 100%; }
+  .owner-finance-totals { grid-template-columns: 1fr; padding-inline: 8px; }
+  .owner-finance-totals b { font-size: 16px; }
+  .finance-ledger-tools, .finance-ledger-tools > .search { width: 100%; }
+  .finance-ledger-tools > .search { min-width: 0; }
+  .finance-ledger-tools > label { flex: 1 1 100%; }
+  .finance-ledger-tools input[type="date"] { flex: 1; width: 100%; }
   .report-sales-list .panel-head { align-items: stretch; }
   .report-sales-filters { width: 100%; }
   .report-sales-filters .search { flex: 1 1 100%; width: 100%; min-width: 0; }
