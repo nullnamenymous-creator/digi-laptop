@@ -2224,3 +2224,68 @@ body:has(.modal-backdrop, dialog[open], .prayer-panel:not([hidden])) .guardian-w
 @media (max-width: 1060px) { .owner-kpi-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } .owner-dashboard-primary-grid { grid-template-columns: minmax(0,1.2fr) minmax(280px,1fr); } }
 @media (max-width: 760px) { .owner-dashboard { gap: 12px; } .owner-dashboard-hero { align-items: flex-start; flex-direction: column; padding: 20px; } .owner-dashboard-date { white-space: normal; } .owner-dashboard-primary-grid,.owner-dashboard-secondary-grid,.owner-dashboard-bottom-grid { grid-template-columns: 1fr; } .owner-chart-panel,.owner-dashboard-quick { padding: 15px; } .owner-panel-heading { flex-direction: column; } .owner-range-tabs { align-self: stretch; } .owner-range-tabs button { flex: 1; } .owner-chart-total { margin-top: 13px; } .owner-brand-donut-wrap { justify-content: space-around; } }
 @media (max-width: 440px) { .owner-kpi-grid { gap: 8px; } .owner-kpi { gap: 7px; padding: 13px 11px; } .owner-kpi > b { font-size: 17px; } .owner-kpi > span { max-width: 100px; line-height: 1.4; } .owner-kpi > small { font-size: 9px; line-height: 1.35; } .owner-kpi > i { top: 9px; right: 9px; width: 24px; height: 24px; } .owner-brand-donut-wrap { gap: 9px; } .owner-brand-donut { flex-basis: 118px; width: 118px; } .owner-brand-legend li { font-size: 9px; } .owner-stock-row { grid-template-columns: 85px minmax(40px,1fr) 24px; gap: 6px; } }
+
+/* Premium glass shell: visual-only treatment for navigation and workspace header. */
+.app .sidebar {
+  background: linear-gradient(155deg, rgb(5 32 27 / 95%) 0%, rgb(7 54 42 / 91%) 58%, rgb(5 34 29 / 96%) 100%);
+  border-right: 1px solid rgb(174 223 198 / 16%);
+  box-shadow: 12px 0 38px rgb(4 28 22 / 18%), inset -1px 0 rgb(255 255 255 / 5%);
+  -webkit-backdrop-filter: blur(22px) saturate(135%);
+  backdrop-filter: blur(22px) saturate(135%);
+  font-family: Satoshi, Outfit, Inter, Arial, sans-serif;
+}
+.app .sidebar .brand { padding-bottom: 22px; }
+.app .sidebar .brand-mark { border-radius: 50% !important; box-shadow: 0 0 0 4px rgb(111 224 169 / 9%), 0 5px 18px rgb(0 0 0 / 22%); }
+.app .sidebar .brand-text b { font-family: Outfit, Satoshi, Inter, sans-serif; font-size: 15px; font-weight: 700; letter-spacing: -.015em; }
+.app .sidebar .brand-text small { color: #a4c1b2; font-family: Satoshi, Inter, sans-serif; font-size: 10px; letter-spacing: .11em; }
+.app .sidebar .nav { gap: 6px; }
+.app .sidebar .nav-group { border-color: rgb(255 255 255 / 4%); border-radius: 13px !important; background: rgb(255 255 255 / 2%); }
+.app .sidebar .nav-group[open] { border-color: rgb(156 229 189 / 15%); background: rgb(255 255 255 / 4%); }
+.app .sidebar .nav-group-toggle { min-height: 40px; border-radius: 11px !important; font-family: Satoshi, Outfit, sans-serif; font-size: 12px; font-weight: 650; }
+.app .sidebar .nav-group-items .nav-button,
+.app .sidebar > .nav > .nav-button { min-height: 38px; border-radius: 10px !important; font-family: Satoshi, Outfit, sans-serif; font-size: 12px; transition: background .18s ease, color .18s ease, box-shadow .18s ease; }
+.app .sidebar .nav-button:hover,
+.app .sidebar .nav-group-toggle:hover { background: rgb(157 229 188 / 9%); }
+.app .sidebar .nav-button.active { border-left-color: #75e0aa; background: linear-gradient(105deg, rgb(34 178 119 / 25%), rgb(34 178 119 / 9%)); box-shadow: inset 0 0 0 1px rgb(127 229 177 / 18%), 0 5px 18px rgb(0 0 0 / 12%); color: #fff; }
+.app .sidebar .nav-button.active .nav-icon,
+.app .sidebar .nav-group:has(.nav-button.active) > .nav-group-toggle .nav-group-icon { color: #8ce4b5; }
+.app .sidebar .nav-group-icon { color: #a4c8b5; }
+.app .sidebar .nav-group-chevron { color: #a4c8b5; }
+.app .sidebar .side-bottom .profile { margin: 8px 2px 0; padding: 12px 9px 5px; border: 1px solid rgb(255 255 255 / 10%); border-radius: 13px !important; background: rgb(255 255 255 / 5%); }
+.app .sidebar .avatar { border-radius: 9px !important; background: linear-gradient(145deg, #1b8f60, #126143); color: #fff; font-family: Outfit, sans-serif; }
+.app .sidebar .profile-meta b { font-family: Satoshi, Outfit, sans-serif; font-size: 12px; }
+.app .sidebar .profile-meta span,
+.app .sidebar .logout { font-family: Satoshi, Outfit, sans-serif; font-size: 11px; }
+.app .sidebar .logout { border-radius: 8px !important; }
+.app .topbar {
+  background: rgb(248 252 249 / 78%);
+  border-bottom-color: rgb(210 228 217 / 76%);
+  box-shadow: 0 8px 28px rgb(18 55 39 / 5%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+}
+.app .topbar .crumb,
+.app .topbar .crumb b { font-family: Outfit, Satoshi, Inter, sans-serif; }
+.app .topbar .crumb b { color: #123d2d; font-size: 13px; font-weight: 650; letter-spacing: -.01em; }
+.app .topbar .online-label { color: #547365; font-family: Satoshi, Inter, sans-serif; font-size: 11px; }
+.app .topbar .online-label i { border-radius: 50% !important; background: #24b879; box-shadow: 0 0 0 3px rgb(36 184 121 / 12%), 0 0 12px rgb(36 184 121 / 35%); }
+.app .topbar .branch-select,
+.app .topbar .top-logout { border-color: rgb(149 181 160 / 46%); border-radius: 999px !important; background: rgb(255 255 255 / 55%); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); font-family: Satoshi, Outfit, sans-serif; }
+.app .topbar .branch-select { min-height: 36px; padding-inline: 14px 30px; color: #214b38; }
+.app .topbar .top-logout { min-height: 36px; padding-inline: 15px; }
+.app .topbar .branch-select:focus-visible,
+.app .topbar .top-logout:focus-visible,
+.app .sidebar .nav-button:focus-visible,
+.app .sidebar .nav-group-toggle:focus-visible { outline: 2px solid #77dca7; outline-offset: 2px; }
+
+@media (max-width: 760px) {
+  .app .sidebar { box-shadow: 18px 0 48px rgb(0 20 14 / 36%); }
+  .app .topbar { background: rgb(248 252 249 / 90%); padding-inline: 10px; }
+  .app .topbar .crumb b { font-size: 12px; }
+  .app .top-tools { gap: 6px; }
+  .app .topbar .branch-select { min-width: 90px; max-width: min(31vw, 125px); min-height: 44px; padding-inline: 10px 24px; font-size: 11px; }
+  .app .topbar .top-logout { min-height: 44px; padding-inline: 11px; font-size: 11px; }
+  .app .sidebar .nav-group-toggle { min-height: 44px; }
+  .app .sidebar .nav-group-items .nav-button,
+  .app .sidebar > .nav > .nav-button { min-height: 44px; }
+}
