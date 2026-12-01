@@ -41,7 +41,7 @@ const canEditProducts = () => canManage() || isCentralAdmin();
 const readyStockLabel = () => atCentral() ? 'Siap didistribusikan' : 'Siap jual';
 const rolePages = () => {
   const role = state.profile?.role;
-  if (role === 'central_admin') return ['dashboard', 'orders', 'inventory', 'transfers', 'reports', ...(atCentral() ? ['receiving', 'quality', 'qc_new', 'qc_handover', 'qc_archive', 'parts_stock'] : [])];
+  if (role === 'central_admin') return ['dashboard', 'orders', 'inventory', 'transfers', 'reports', 'return_reports', ...(atCentral() ? ['receiving', 'quality', 'qc_new', 'qc_handover', 'qc_archive', 'parts_stock'] : [])];
   if (role === 'investor') return ['inventory','reports'];
   if (role === 'technician') return canStockQc() ? ['inventory','qc_parts','qc_repair','quality','parts_stock','service'] : ['inventory','service'];
   if (role === 'owner') return ['dashboard','orders','inventory','transfers','service','warranty','contacts','finance','reports','return_reports','branches', ...(atCentral() ? ['receiving','quality','qc_new','qc_handover','qc_archive','parts_stock'] : [])];
@@ -232,7 +232,7 @@ function showShell() {
     ['Pengaturan', '⚙', ['branches']],
   ];
   const navButton = ([key, [, icon]]) => `<button class="nav-button${state.page === key ? ' active' : ''}" data-page="${key}"><span class="nav-icon">${icon}</span>${pageLabel(key)}</button>`;
-  const navHtml = canManage()
+  const navHtml = canManage() || isCentralAdmin()
     ? ownerNavGroups.map(([label, icon, keys]) => {
       const groupPages = permittedPages.filter(([key]) => keys.includes(key));
       if (!groupPages.length) return '';
@@ -4526,11 +4526,12 @@ async function reportsPage(page) {
 }
 
 async function returnReportsPage(page) {
-  if (!canManage()) throw new Error('Laporan Return hanya tersedia untuk Pemilik toko.');
+  if (!canManage() && !isCentralAdmin()) throw new Error('Laporan Return hanya tersedia untuk Pemilik toko dan Admin Pusat.');
   const filters = state.returnReportFilters ||= { branch:'all', range:'month', from:'', to:'', search:'' };
   const branches = state.branches;
   const branchOptions = `<option value="all" ${filters.branch==='all'?'selected':''}>Semua cabang</option>${branches.map(branch=>`<option value="${branch.id}" ${filters.branch===branch.id?'selected':''}>${esc(branch.name)}</option>`).join('')}`;
-  page.innerHTML = `${header('Laporan Return','Semua retur dan tukar laptop yang diproses Admin Pusat, dari seluruh cabang. Cocokkan uang refund, modal unit, dan dampak ke laba.',`<button type="button" class="btn" data-return-open-finance>Keuangan</button><button type="button" class="btn" data-return-open-profit>Laporan laba</button><select id="return-report-branch" class="branch-select" aria-label="Filter cabang">${branchOptions}</select>`)}
+  const returnReportActions = `${canManage()?'<button type="button" class="btn" data-return-open-finance>Keuangan</button>':''}<button type="button" class="btn" data-return-open-profit>Laporan laba</button><select id="return-report-branch" class="branch-select" aria-label="Filter cabang">${branchOptions}</select>`;
+  page.innerHTML = `${header('Laporan Return','Semua retur dan tukar laptop yang diproses Admin Pusat, dari seluruh cabang. Cocokkan uang refund, modal unit, dan dampak ke laba.',returnReportActions)}
     <section class="notice return-report-explainer"><b>Cara membaca laporan:</b> uang refund penuh dicatat sebagai kas keluar. Dampak laba hanya sebesar selisih harga jual dan modal unit, pada bulan retur. Transaksi penjualan asal tetap berada pada bulan saat penjualan dilakukan.</section>
     <div class="cards report-summary return-report-summary" aria-live="polite">
       <div class="card"><span class="card-label">Unit retur / tukar</span><span class="card-value" id="return-report-count">0</span><span class="card-sub" id="return-report-range-caption">Semua cabang</span></div>
@@ -4585,7 +4586,7 @@ async function returnReportsPage(page) {
   const from=page.querySelector('#return-report-from'), to=page.querySelector('#return-report-to'), dateFields=page.querySelector('#return-report-dates');
   const resultCount=page.querySelector('#return-report-result-count'), countLabel=page.querySelector('#return-report-count-label'), pageLabelEl=page.querySelector('#return-report-page');
   const prev=page.querySelector('#return-report-prev'), next=page.querySelector('#return-report-next');
-  page.querySelector('[data-return-open-finance]').addEventListener('click',()=>{state.financeBranch='all';state.financeView={name:'cash',direction:'all'};showPage('finance');});
+  page.querySelector('[data-return-open-finance]')?.addEventListener('click',()=>{state.financeBranch='all';state.financeView={name:'cash',direction:'all'};showPage('finance');});
   page.querySelector('[data-return-open-profit]').addEventListener('click',()=>{state.reportBranch='all';showPage('reports');});
   let pageIndex=0; const pageSize=10;
   const filterRows=()=>{
