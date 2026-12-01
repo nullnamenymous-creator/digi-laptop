@@ -1867,6 +1867,30 @@ async function fetchAllRows(query, primaryKey = 'id') { const all=[],ordered=que
 function downloadCsv(filename, rows) { const keys=Object.keys(rows[0]||{name:'',sku:'',category:''}); const cell=(v)=>`"${String(v??'').replaceAll('"','""')}"`; const csv=[keys.map(cell).join(','),...rows.map(row=>keys.map((key)=>cell(row[key])).join(','))].join('\r\n'); const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download=filename;a.click();URL.revokeObjectURL(a.href); }
 function parseCsv(text) { const rows=[];let row=[],value='',quoted=false;for(let i=0;i<text.length;i++){const c=text[i];if(quoted){if(c==='"'&&text[i+1]==='"'){value+='"';i++}else if(c==='"')quoted=false;else value+=c}else if(c==='"')quoted=true;else if(c===','){row.push(value);value=''}else if(c==='\n'){row.push(value.replace(/\r$/,''));rows.push(row);row=[];value=''}else value+=c}if(value||row.length){row.push(value.replace(/\r$/,''));rows.push(row)}const headers=(rows.shift()||[]).map((h)=>h.trim().replace(/^\ufeff/,''));return rows.filter((r)=>r.some((v)=>v.trim())).map((r)=>Object.fromEntries(headers.map((h,i)=>[h,r[i]||''])));}
 
+function branchCatalogUrl(branchNameValue) {
+  const url = new URL('/catalog', location.origin);
+  url.searchParams.set('cabang', branchNameValue);
+  return url.toString();
+}
+
+function openBranchCatalogLinks() {
+  const branches = state.branches.filter(branch => !branch.is_central && branch.is_active !== false);
+  if (!branches.length) return toast('Belum ada cabang aktif selain Pusat.', true);
+  const rows = branches.map(branch => {
+    const url = branchCatalogUrl(branch.name);
+    return `<article class="branch-catalog-link-row"><div><b>${esc(branch.name)}</b><a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(url)}</a></div><button type="button" class="small-btn" data-copy-branch-catalog="${esc(url)}">Salin link</button></article>`;
+  }).join('');
+  const host = openModal('Link katalog publik per cabang', 'Setiap tautan hanya menampilkan laptop siap jual yang tersedia di cabang tersebut.', `<div class="branch-catalog-link-list">${rows}</div>`, null);
+  host.querySelectorAll('[data-copy-branch-catalog]').forEach(button => button.addEventListener('click', async () => {
+    const url = button.dataset.copyBranchCatalog;
+    try {
+      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(url);
+      else { window.prompt('Salin link katalog cabang ini:', url); return; }
+      toast('Link katalog berhasil disalin.');
+    } catch { window.prompt('Salin link katalog cabang ini:', url); }
+  }));
+}
+
 function openInventoryCatalogPicker({ page, products, totals, branchId }) {
   const eligible = products.filter((product) => product.category === 'Laptop' && !product.archived_at && (totals.get(product.id) || 0) > 0)
     .sort((a, b) => Number(a.retail_price || 0) - Number(b.retail_price || 0));
@@ -1959,7 +1983,7 @@ async function inventoryPage(page) {
         </div>
       </div>
     </article>`).join('');
-  const action = `<button class="btn" id="download-product-catalog">Download katalog produk</button>${canManage() ? '<button class="btn" id="export-products">Ekspor CSV</button><label class="btn">Impor CSV<input id="import-products" type="file" accept=".csv,text/csv" hidden /></label>' : ''}${canManageOpeningStock() ? '<button class="btn" id="open-opening-stock">+ Stok awal</button>' : ''}${canManage() || isCentralAdmin() ? '<button class="btn primary" id="new-product">+ Produk baru</button>' : ''}`;
+  const action = `<button class="btn" id="download-product-catalog">Download katalog produk</button>${canSelectBranches() ? '<button class="btn" id="branch-public-catalog-links">Link katalog tiap cabang</button>' : ''}${canManage() ? '<button class="btn" id="export-products">Ekspor CSV</button><label class="btn">Impor CSV<input id="import-products" type="file" accept=".csv,text/csv" hidden /></label>' : ''}${canManageOpeningStock() ? '<button class="btn" id="open-opening-stock">+ Stok awal</button>' : ''}${canManage() || isCentralAdmin() ? '<button class="btn primary" id="new-product">+ Produk baru</button>' : ''}`;
   const laptopUnits = stock.filter((item) => products.find((product) => product.id === item.product_id)?.category === 'Laptop');
   const componentLots = stock.filter((item) => products.find((product) => product.id === item.product_id)?.category !== 'Laptop');
   const unitCountFor = (status) => laptopUnits.filter((item) => item.status === status).reduce((sum, item) => sum + Number(item.quantity || 1), 0);
@@ -2139,6 +2163,7 @@ async function inventoryPage(page) {
   }
   page.querySelector('#new-product')?.addEventListener('click', () => productModal());
   page.querySelector('#download-product-catalog')?.addEventListener('click', () => openInventoryCatalogPicker({ page, products, totals, branchId }));
+  page.querySelector('#branch-public-catalog-links')?.addEventListener('click', openBranchCatalogLinks);
   page.querySelector('#open-opening-stock')?.addEventListener('click', () => openingStockModal(products.filter((product) => !product.archived_at)));
   page.querySelector('#export-products')?.addEventListener('click', () => downloadCsv('digi-laptop-produk.csv', products.map(({name,sku,brand,model,category,cost_price,retail_price,reseller_price,warranty_months,image_path}) => ({name,sku,brand,model,category,cost_price,retail_price,reseller_price,warranty_months,image_path}))));
   page.querySelector('#import-products')?.addEventListener('change', async (event) => { const file=event.target.files?.[0]; if(!file)return; try { const rows=parseCsv(await file.text()); const required=['name','sku','category']; if(!rows.length||required.some((key)=>!(key in rows[0]))) throw new Error('CSV wajib punya kolom name, sku, category. Gunakan Ekspor CSV sebagai contoh format.'); const seen=new Set();const productsToImport=rows.map((row)=>{const sku=String(row.sku||'').trim()||`DL-${crypto.randomUUID().slice(0,8).toUpperCase()}`;if(seen.has(sku))throw new Error(`SKU ${sku} muncul lebih dari sekali di file.`);seen.add(sku);return {id:products.find(p=>p.sku===sku)?.id||crypto.randomUUID(),organization_id:state.organization.id,name:String(row.name||'').trim(),sku,brand:row.brand||'',model:row.model||'',category:row.category||'Lainnya',cost_price:Number(row.cost_price||0),retail_price:Number(row.retail_price||0),reseller_price:Number(row.reseller_price||0),warranty_months:Number(row.warranty_months||0),image_path:row.image_path||products.find(p=>p.sku===sku)?.image_path||''}}); if(productsToImport.some((x)=>!x.name||![x.cost_price,x.retail_price,x.reseller_price,x.warranty_months].every(Number.isFinite)||[x.cost_price,x.retail_price,x.reseller_price,x.warranty_months].some(v=>v<0))) throw new Error('Nama produk atau nominal di CSV tidak valid.'); const result=await supabase.from('products').upsert(productsToImport,{onConflict:'id'}); if(result.error)throw result.error; toast(`${productsToImport.length} produk berhasil diimpor.`); await showPage('inventory'); } catch(error){toast(error.message||'CSV gagal diimpor.',true)} finally{event.target.value=''} });
@@ -3199,6 +3224,7 @@ function saleReceiptMarkup(sale, details) {
     <header class="sale-note-header"><h2>${esc(state.organization.name)}</h2><p>${esc(state.organization.address || '')}</p>
       <p>${esc(state.organization.phone || '')}</p><p>${esc(details.branch)} · Nota ${esc(sale.receipt_number)}</p></header>
     <div class="sale-note-meta">${details.customer.map(([label, value]) => `<div><b>${label}</b> ${esc(value)}</div>`).join('')}</div>
+    ${sale.purchase_note?.trim() ? `<div class="sale-note-purchase-note"><b>Catatan pembelian</b><div>${esc(sale.purchase_note.trim())}</div></div>` : ''}
     ${details.lines.map(line => `<div class="sale-note-line"><div class="sale-note-line-title"><b>${esc(line.name)}</b><span>${esc(line.price)}</span></div>
       ${line.detail.map(text => `<div class="sale-note-line-detail">${esc(text)}</div>`).join('')}
       ${line.barcodeImage ? `<div class="sale-unit-barcode"><img src="${line.barcodeImage}" alt="Barcode unit ${esc(line.barcode)}" /></div>` : ''}</div>`).join('') || '<p>Detail barang tidak tersedia.</p>'}
@@ -3223,7 +3249,7 @@ async function prepareSaleReceiptWhatsApp(host, sale, details) {
       title: 'Nota penjualan', referenceLabel: 'No. nota', ticketNumber: sale.receipt_number,
       organization: state.organization.name, branch: details.branch, logo: '/store-logo-transparent.png',
       barcodes: details.lines.filter(line => line.barcodeImage).map(line => ({ label: line.name, image: line.barcodeImage })),
-      details: [...details.customer, ...details.lines.map(line => [line.name, [line.price, ...line.detail].join('\n')]),
+      details: [...details.customer, ...(sale.purchase_note?.trim() ? [['Catatan pembelian', sale.purchase_note.trim()]] : []), ...details.lines.map(line => [line.name, [line.price, ...line.detail].join('\n')]),
         ...details.totals, ['Terima kasih', saleReceiptThanks]],
     });
     if (!status.isConnected) return;
@@ -3381,13 +3407,13 @@ async function syncPendingOfflineSales() {
         const row = latest.find(item => item.request_id === queued.request_id);
         if (!row || row.status !== 'queued' || row.organization_id !== organizationId || row.branch_id !== branchId) continue;
         try {
-          const {data, error} = await supabase.rpc('create_cashier_sale_with_customer', {
+          const {data, error} = await supabase.rpc('create_cashier_sale_with_note', {
             _customer_phone: row.customer_phone || null, _request_id: row.request_id, _branch_id: row.branch_id,
             _customer_name: row.customer_name, _customer_type: row.customer_type, _payment_method: row.payment_method,
             _lines: row.lines, _customer_id: row.customer_id, _paid_amount: row.paid_amount, _due_date: row.due_date,
             _discount: row.discount_amount ?? 0, _commission: row.commission ?? null,
             _customer_address: row.customer_address ?? null, _referral_source: row.referral_source ?? null,
-            _referral_note: row.referral_note ?? null,
+            _referral_note: row.referral_note ?? null, _purchase_note: row.purchase_note ?? '',
           });
           if (error) throw error;
           row.sale_id = data;
@@ -3428,7 +3454,7 @@ async function cashierPage(page) {
   if (atCentral()) throw new Error('Cabang Pusat tidak melayani penjualan.');
   const branchId = state.branchId;
   const cacheKey=`digi-offline-cashier:${state.organization.id}:${branchId}`;let products,customers,stock,sales=[];
-  try { const [productRows,customerRows,stockRows,ar]=await Promise.all([loadCashierProducts(),fetchAllRows(supabase.from('customers').select('id,name,phone,address,customer_type').order('name')),fetchAllRows(supabase.from('stock_items').select('product_id,quantity,barcode,serial_number').eq('branch_id',branchId).eq('status','available')),supabase.from('sales').select('id,receipt_number,customer_name,total,paid_amount,created_at').eq('branch_id',branchId).order('created_at',{ascending:false}).limit(8)]);if(ar.error)throw ar.error;products=productRows;customers=customerRows;stock=stockRows;sales=ar.data||[];localStorage.setItem(cacheKey,JSON.stringify({products,customers,stock,cachedAt:new Date().toISOString()})); }
+  try { const [productRows,customerRows,stockRows,ar]=await Promise.all([loadCashierProducts(),fetchAllRows(supabase.from('customers').select('id,name,phone,address,customer_type').order('name')),fetchAllRows(supabase.from('stock_items').select('product_id,quantity,barcode,serial_number').eq('branch_id',branchId).eq('status','available')),supabase.from('sales').select('id,receipt_number,customer_name,purchase_note,total,paid_amount,created_at').eq('branch_id',branchId).order('created_at',{ascending:false}).limit(8)]);if(ar.error)throw ar.error;products=productRows;customers=customerRows;stock=stockRows;sales=ar.data||[];localStorage.setItem(cacheKey,JSON.stringify({products,customers,stock,cachedAt:new Date().toISOString()})); }
   catch(error){if(navigator.onLine)throw error;const cached=JSON.parse(localStorage.getItem(cacheKey)||'null');if(!cached)throw new Error('Data kasir belum tersimpan di perangkat ini. Buka halaman kasir saat online dahulu.');({products,customers,stock}=cached);sales=[];}
   if (state.branchId !== branchId || state.page !== 'cashier') return;
   const available=new Map();stock.forEach(item=>available.set(item.product_id,(available.get(item.product_id)||0)+Number(item.quantity)));
@@ -3465,6 +3491,10 @@ async function cashierPage(page) {
         <div class="field"><label for="mediator-name">Nama mediator</label><input id="mediator-name" name="mediator_name" maxlength="120" required /></div>
         <div class="field"><label for="commission-amount">Komisi (Rp)</label><input id="commission-amount" name="commission_amount" type="number" min="1" step="1" required /></div><div class="field-hint full" id="commission-cash" aria-live="polite"></div></fieldset></div>
       </details>
+      <details id="cashier-purchase-note">
+        <summary><span>Catatan pembelian</span><small>Opsional</small></summary>
+        <div class="field full"><label for="sale-purchase-note">Catatan untuk transaksi</label><textarea id="sale-purchase-note" name="purchase_note" maxlength="500" rows="3" placeholder="Contoh: kelengkapan charger, kesepakatan tambahan, atau catatan lain."></textarea><small>Catatan tersimpan di histori transaksi dan tampil pada nota.</small></div>
+      </details>
     </div>
     <div class="form-grid cashier-fields cashier-payment">
       <div class="field full"><label for="sale-referral-source">Tahu toko dari mana? <small>(opsional)</small></label>
@@ -3475,7 +3505,7 @@ async function cashierPage(page) {
       <input id="sale-referral-note" name="referral_note" maxlength="120" placeholder="Tulis sumber referensi" /></div></div>
     </div>
     <div class="cashier-submit"><span>Total bayar <b id="checkout-total">${money(0)}</b></span><button class="btn primary" type="submit" disabled>Simpan transaksi</button></div>
-  </form><div id="sale-receipt"></div><section id="offline-queue"></section></section><section class="panel cashier-recent"><div class="panel-head"><div><div class="panel-title">Transaksi terbaru</div><div class="panel-sub">Cetak ulang struk dari transaksi tersimpan</div></div></div>${sales.length?`<div class="table-wrap"><table><thead><tr><th>NO. STRUK</th><th>TOTAL</th><th>AKSI</th></tr></thead><tbody>${sales.map(sale=>`<tr><td class="product-name">${esc(sale.receipt_number)}<div class="field-hint">${esc(sale.customer_name||'Pembeli umum')} · ${new Date(sale.created_at).toLocaleString('id-ID')}</div></td><td>${money(sale.total)}<div class="field-hint">Dibayar ${money(sale.paid_amount)}</div></td><td><button class="small-btn" type="button" data-print-sale="${sale.id}">Buka nota</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty"><b>Belum ada transaksi</b>Transaksi tersimpan di cabang ini akan tampil di sini.</div>'}</section></div>`;
+  </form><div id="sale-receipt"></div><section id="offline-queue"></section></section><section class="panel cashier-recent"><div class="panel-head"><div><div class="panel-title">Transaksi terbaru</div><div class="panel-sub">Cetak ulang struk dari transaksi tersimpan</div></div></div>${sales.length?`<div class="table-wrap"><table><thead><tr><th>NO. STRUK</th><th>TOTAL</th><th>AKSI</th></tr></thead><tbody>${sales.map(sale=>`<tr><td class="product-name">${esc(sale.receipt_number)}<div class="field-hint">${esc(sale.customer_name||'Pembeli umum')} · ${new Date(sale.created_at).toLocaleString('id-ID')}</div>${sale.purchase_note?.trim()?`<div class="field-hint">Catatan: ${esc(sale.purchase_note.trim())}</div>`:''}</td><td>${money(sale.total)}<div class="field-hint">Dibayar ${money(sale.paid_amount)}</div></td><td><button class="small-btn" type="button" data-print-sale="${sale.id}">Buka nota</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty"><b>Belum ada transaksi</b>Transaksi tersimpan di cabang ini akan tampil di sini.</div>'}</section></div>`;
   const form = page.querySelector('#sale-form');
   const productSearch = page.querySelector('#sale-product-search');
   const priceFor = product => form.customer_type.value === 'reseller' ? Number(product.reseller_price) : publicRetailPrice(product);
@@ -3630,6 +3660,7 @@ async function cashierPage(page) {
   });
   const customerDetails = form.querySelector('#cashier-customer');
   const adjustmentDetails = form.querySelector('#cashier-adjustments');
+  const purchaseNoteDetails = form.querySelector('#cashier-purchase-note');
   const updateCustomerSummary = () => {
     const name = form.customer_name.value.trim() || 'Pembeli umum';
     const priceType = form.customer_type.value === 'reseller' ? ' · Reseller' : '';
@@ -3673,6 +3704,8 @@ async function cashierPage(page) {
     form.commission_amount.value = '';
     commissionFields.hidden = commissionFields.disabled = true;
     adjustmentDetails.open = false;
+    form.purchase_note.value = '';
+    purchaseNoteDetails.open = false;
     form.customer_id.value = '';
     form.customer_id.dispatchEvent(new Event('change', {bubbles: true}));
     customerDetails.open = false;
@@ -3718,6 +3751,7 @@ async function cashierPage(page) {
       customer_address: form.customer_address.value.trim(),
       referral_source: form.referral_source.value || null,
       referral_note: form.referral_source.value === 'other' ? form.referral_note.value.trim() : null,
+      purchase_note: form.purchase_note.value.trim(),
       customer_type: form.customer_type.value, payment_method: form.payment_method.value,
       lines: cart.map(item=>({product_id:item.product.id,quantity:item.quantity,expected_price:priceFor(item.product)})),
       discount_amount: discount, commission, paid_amount: paid, due_date: paid < total ? form.due_date.value : null,
@@ -3731,11 +3765,11 @@ async function cashierPage(page) {
         const q=readQueue(); q.push(payload);saveQueue(q);cart.forEach(line=>{let left=line.quantity;for(const item of stock){if(item.product_id!==line.product.id||left<=0)continue;const take=Math.min(Number(item.quantity),left);item.quantity=Number(item.quantity)-take;left-=take}available.set(line.product.id,Math.max(0,(available.get(line.product.id)||0)-line.quantity))});localStorage.setItem(cacheKey,JSON.stringify({products,customers,stock:stock.filter(item=>item.quantity>0),cachedAt:new Date().toISOString()}));resetCheckout();
         toast('Transaksi disimpan di antrean perangkat. Belum tercatat di database pusat.'); renderOfflineQueue(); return;
       }
-      const {data,error}=await supabase.rpc('create_cashier_sale_with_customer',{
+      const {data,error}=await supabase.rpc('create_cashier_sale_with_note',{
         _customer_phone:payload.customer_phone || null, _request_id:payload.request_id,_branch_id:payload.branch_id,_customer_name:payload.customer_name,
         _customer_type:payload.customer_type,_payment_method:payload.payment_method,_lines:payload.lines,
         _customer_id:payload.customer_id,_paid_amount:payload.paid_amount,_due_date:payload.due_date,_discount:payload.discount_amount,_commission:payload.commission,
-        _customer_address:payload.customer_address,_referral_source:payload.referral_source,_referral_note:payload.referral_note
+        _customer_address:payload.customer_address,_referral_source:payload.referral_source,_referral_note:payload.referral_note,_purchase_note:payload.purchase_note
       });
       if(error) throw error;
       committed = true;
@@ -4282,7 +4316,7 @@ async function reportsPage(page) {
   else if (range === 'monthly') { start.setMonth(start.getMonth() - 11, 1); start.setHours(0,0,0,0); }
   else { start.setFullYear(start.getFullYear() - 4, 0, 1); start.setHours(0,0,0,0); }
 
-  let salesQuery = supabase.from('sales').select('id,branch_id,receipt_number,customer_name,total,discount_amount,referral_source,referral_note,paid_amount,payment_method,created_at,branches(name),sale_commissions(mediator_name,amount,settlement_method),sale_items(quantity,unit_price,line_total,product_name,products(name,cost_price),stock_items(barcode,acquisition_cost,stock_repairs(status,labor_cost,stock_repair_parts(cost))))').gte('created_at', start.toISOString()).order('created_at', { ascending: false });
+  let salesQuery = supabase.from('sales').select('id,branch_id,receipt_number,customer_name,purchase_note,total,discount_amount,referral_source,referral_note,paid_amount,payment_method,created_at,branches(name),sale_commissions(mediator_name,amount,settlement_method),sale_items(quantity,unit_price,line_total,product_name,products(name,cost_price),stock_items(barcode,acquisition_cost,stock_repairs(status,labor_cost,stock_repair_parts(cost))))').gte('created_at', start.toISOString()).order('created_at', { ascending: false });
   let cashQuery = supabase.from('cash_transactions').select('id,branch_id,direction,category,amount,description,source_type,created_at,branches(name)').gte('created_at', start.toISOString()).order('created_at', { ascending: false });
   let returnsQuery = supabase.from('sale_returns').select('id,branch_id,sale_id,sale_item_id,return_number,mode,disposition,reason,original_amount,original_cost,replacement_product_name,replacement_barcode,replacement_price,replacement_cost,created_at,branches(name),sales!inner(receipt_number,referral_source,referral_note,created_at),sale_items(product_name,stock_items(barcode))').gte('created_at', start.toISOString()).order('created_at', { ascending: false });
   let serviceQuery = supabase.from('service_tickets').select('id,branch_id,ticket_number,customer_name,final_cost,handed_over_at,branches(name),service_parts(cost)').eq('status','handed_over').gte('handed_over_at', start.toISOString()).order('handed_over_at', { ascending: false });
@@ -4483,12 +4517,12 @@ async function reportsPage(page) {
     const term=String(salesSearch.value||'').trim().toLocaleLowerCase('id-ID'),pickedDate=salesDate.value;
     const matches=sales.filter(sale=>{
       const products=(sale.sale_items||[]).map(line=>`${line.product_name||''} ${line.products?.name||''} ${line.stock_items?.barcode||''}`).join(' ');
-      const haystack=`${sale.receipt_number||''} ${sale.customer_name||''} ${sale.branches?.name||''} ${sale.payment_method||''} ${products}`.toLocaleLowerCase('id-ID');
+      const haystack=`${sale.receipt_number||''} ${sale.customer_name||''} ${sale.purchase_note||''} ${sale.branches?.name||''} ${sale.payment_method||''} ${products}`.toLocaleLowerCase('id-ID');
       return (!term||haystack.includes(term))&&(!pickedDate||new Date(sale.created_at).toLocaleDateString('sv-SE')===pickedDate);
     });
     const pageSize=10,totalPages=Math.max(1,Math.ceil(matches.length/pageSize));reportSalesPage=Math.min(reportSalesPage,totalPages-1);
     const first=reportSalesPage*pageSize,visible=matches.slice(first,first+pageSize);
-    salesBody.innerHTML=visible.map(sale=>`<tr><td>${new Date(sale.created_at).toLocaleString('id-ID')}</td><td class="product-name">${esc(sale.receipt_number)}</td><td>${esc(sale.customer_name||'Pembeli umum')}</td><td>${esc((sale.sale_items||[]).map(line=>`${line.product_name||line.products?.name||'Barang'} × ${line.quantity}`).join(', ')||'—')}</td><td>${esc(sale.branches?.name||branchName(sale.branch_id))}</td><td>${esc(paymentNames[sale.payment_method]||sale.payment_method||'—')}<div class="field-hint">${Number(sale.paid_amount||0)>=Number(sale.total||0)?'Lunas':`Terbayar ${money(sale.paid_amount)} · sisa ${money(Number(sale.total)-Number(sale.paid_amount))}`}</div></td><td><b>${money(sale.total)}</b></td><td><button type="button" class="small-btn" data-report-transaction="${sale.id}">Lihat nota</button></td></tr>`).join('')||`<tr><td colspan="8"><div class="empty">${term||pickedDate?'Transaksi tidak ditemukan. Coba kata kunci atau tanggal lain.':'Belum ada penjualan pada periode ini.'}</div></td></tr>`;
+    salesBody.innerHTML=visible.map(sale=>`<tr><td>${new Date(sale.created_at).toLocaleString('id-ID')}</td><td class="product-name">${esc(sale.receipt_number)}</td><td>${esc(sale.customer_name||'Pembeli umum')}${sale.purchase_note?.trim()?`<div class="field-hint">Catatan: ${esc(sale.purchase_note.trim())}</div>`:''}</td><td>${esc((sale.sale_items||[]).map(line=>`${line.product_name||line.products?.name||'Barang'} × ${line.quantity}`).join(', ')||'—')}</td><td>${esc(sale.branches?.name||branchName(sale.branch_id))}</td><td>${esc(paymentNames[sale.payment_method]||sale.payment_method||'—')}<div class="field-hint">${Number(sale.paid_amount||0)>=Number(sale.total||0)?'Lunas':`Terbayar ${money(sale.paid_amount)} · sisa ${money(Number(sale.total)-Number(sale.paid_amount))}`}</div></td><td><b>${money(sale.total)}</b></td><td><button type="button" class="small-btn" data-report-transaction="${sale.id}">Lihat nota</button></td></tr>`).join('')||`<tr><td colspan="8"><div class="empty">${term||pickedDate?'Transaksi tidak ditemukan. Coba kata kunci atau tanggal lain.':'Belum ada penjualan pada periode ini.'}</div></td></tr>`;
     salesCount.textContent=`${matches.length} transaksi${term||pickedDate?` ditemukan · dari ${sales.length}`:''}`;
     salesPage.textContent=matches.length?`Halaman ${reportSalesPage+1} dari ${totalPages}`:'';
     salesPrev.disabled=reportSalesPage===0;salesNext.disabled=reportSalesPage>=totalPages-1;
@@ -5245,8 +5279,15 @@ function customerPortal(tracking) {
       panel.querySelector('button').addEventListener('click', () => customerPortal(false));
       return;
     }
-    const products = data || [];
-    const storePhone = products.map((product) => String(product.phone || '').replace(/\D/g, '').replace(/^0/, '62')).find(Boolean);
+    const allProducts = data || [];
+    const requestedCatalogBranch = sharedParams.get('cabang')?.trim() || '';
+    const branchMatch = (value) => String(value || '').trim().toLocaleLowerCase('id') === requestedCatalogBranch.toLocaleLowerCase('id');
+    const products = requestedCatalogBranch
+      ? allProducts.filter(product => (product.available_branches || []).some(branchMatch))
+        .map(product => ({ ...product, available_branches: [requestedCatalogBranch] }))
+      : allProducts;
+    const catalogHeading = requestedCatalogBranch ? `Katalog Cabang ${esc(requestedCatalogBranch)}` : 'Katalog produk';
+    const storePhone = allProducts.map((product) => String(product.phone || '').replace(/\D/g, '').replace(/^0/, '62')).find(Boolean);
     if (storePhone) {
       const contact = root.querySelector('[data-storefront-contact]');
       contact.href = `https://wa.me/${storePhone}`;
@@ -5257,7 +5298,7 @@ function customerPortal(tracking) {
     const unavailableNotice = sharedProductId && !sharedProduct
       ? '<p class="notice" role="status">Produk dari link ini sudah tidak tersedia di katalog.</p>' : '';
     if (!products.length) {
-      panel.innerHTML = `<h2>Katalog produk</h2>${unavailableNotice}<p>Belum ada produk siap jual di katalog publik. Silakan cek kembali nanti.</p>`;
+      panel.innerHTML = `<h2>${catalogHeading}</h2>${unavailableNotice}<p>${requestedCatalogBranch ? `Belum ada laptop siap jual di ${esc(requestedCatalogBranch)} saat ini.` : 'Belum ada produk siap jual di katalog publik. Silakan cek kembali nanti.'}</p>${requestedCatalogBranch ? '<a class="btn" href="/catalog">Lihat katalog semua cabang</a>' : ''}`;
       if (unavailableNotice) panel.scrollIntoView();
       return;
     }
@@ -5271,7 +5312,7 @@ function customerPortal(tracking) {
         ${options.map(([value, name]) => `<button type="button" data-quick-${group}="${esc(value)}" aria-pressed="false">${esc(name)}</button>`).join('')}
       </div></div>` : '';
     const hasPromo = (product) => publicRetailPrice(product) < Number(product.retail_price);
-    panel.innerHTML = `<h2>Katalog produk</h2>
+    panel.innerHTML = `<h2>${catalogHeading}</h2>
       ${unavailableNotice}
       <div class="storefront-filter-panel">
         <div class="storefront-filters">

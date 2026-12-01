@@ -2133,3 +2133,9 @@ body:has(.modal-backdrop, dialog[open], .prayer-panel:not([hidden])) .guardian-w
   .mobile-scan-controls { display: flex; gap: 6px; min-width: 0; }
   .mobile-scan-controls > input { min-width: 0; }
 }
+.branch-catalog-link-list { display: grid; gap: 8px; }
+.branch-catalog-link-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; border: 1px solid var(--line); background: #fff; }
+.branch-catalog-link-row > div { display: grid; gap: 4px; min-width: 0; }
+.branch-catalog-link-row a { color: var(--green-700); font-size: 12px; overflow-wrap: anywhere; }
+.sale-note-purchase-note { margin: 8px 0; padding: 6px; border: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 520px) { .branch-catalog-link-row { align-items: stretch; flex-direction: column; } .branch-catalog-link-row .small-btn { width: 100%; } }
