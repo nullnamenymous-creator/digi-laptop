@@ -44,14 +44,14 @@ const rolePages = () => {
   if (role === 'central_admin') return ['dashboard', 'orders', 'inventory', 'transfers', 'reports', ...(atCentral() ? ['receiving', 'quality', 'qc_new', 'qc_handover', 'qc_archive', 'parts_stock'] : [])];
   if (role === 'investor') return ['inventory','reports'];
   if (role === 'technician') return canStockQc() ? ['inventory','qc_parts','qc_repair','quality','parts_stock','service'] : ['inventory','service'];
-  if (role === 'owner') return ['dashboard','orders','inventory','transfers','service','warranty','contacts','finance','reports','branches', ...(atCentral() ? ['receiving','quality','qc_new','qc_handover','qc_archive','parts_stock'] : [])];
+  if (role === 'owner') return ['dashboard','orders','inventory','transfers','service','warranty','contacts','finance','reports','return_reports','branches', ...(atCentral() ? ['receiving','quality','qc_new','qc_handover','qc_archive','parts_stock'] : [])];
   if (role === 'operator' && atCentral()) return ['dashboard','inventory','service','warranty','contacts','reports'];
   return ['dashboard','inventory','transfers', ...(role === 'operator' ? ['orders','cashier'] : []), 'service','warranty', ...(role === 'operator' ? ['contacts'] : []), 'reports', ...(atCentral() ? ['receiving'] : [])];
 };
 const canTechnician = () => state.profile?.role === 'technician';
 const statusText = { received: 'Diterima', diagnosing: 'Diagnosa', waiting_approval: 'Menunggu persetujuan', waiting_parts: 'Menunggu sparepart', repairing: 'Sedang dikerjakan', ready: 'Siap diambil', handed_over: 'Diserahkan', cancelled: 'Dibatalkan' };
 const stockStatusText = { awaiting_qc_handover: 'Lolos QC · menunggu terima fisik', reserved_online: 'Dipesan online', withdrawn: 'Dikeluarkan lewat koreksi', pending_qc: 'Menunggu QC', repair_needed: 'Perlu repair', repairing: 'Sedang repair', waiting_parts: 'Menunggu sparepart', available: 'Tersedia', not_sellable: 'Karantina / retur', scrap: 'Scrap / kanibal', sold: 'Terjual', used_for_service: 'Terpakai servis', transferred: 'Dipindahkan' };
-const pages = { orders: ['Pesanan online', '▣'], dashboard: ['Dashboard', '▦'], receiving: ['Penerimaan & barcode', '▤'], quality: ['QC & repair', '⌁'], qc_handover: ['Serah terima hasil QC', '▣'], qc_new: ['Terima Laptop Borongan', '▤'], qc_archive: ['Arsip uji coba', '▤'], qc_parts: ['Unit Baru Masuk', '▧'], qc_repair: ['Repair Fisik & Tambah Part', '⌁'], qc_scrap: ['Scrap / kanibal', '▣'], qc_dispatch: ['Serah terima ke Admin', '⇄'], parts_stock: ['Sparepart Pusat', '▧'], inventory: ['Produk & stok', '▧'], transfers: ['Mutasi stok', '⇄'], cashier: ['Kasir', '▣'], service: ['Servis pelanggan', '⌁'], warranty: ['Garansi', '◈'], contacts: ['Pelanggan & supplier', '♙'], finance: ['Keuangan', 'Rp'], reports: ['Laporan', '▥'], branches: ['Pengaturan Aplikasi', '⌂'] };
+const pages = { orders: ['Pesanan online', '▣'], dashboard: ['Dashboard', '▦'], receiving: ['Penerimaan & barcode', '▤'], quality: ['QC & repair', '⌁'], qc_handover: ['Serah terima hasil QC', '▣'], qc_new: ['Terima Laptop Borongan', '▤'], qc_archive: ['Arsip uji coba', '▤'], qc_parts: ['Unit Baru Masuk', '▧'], qc_repair: ['Repair Fisik & Tambah Part', '⌁'], qc_scrap: ['Scrap / kanibal', '▣'], qc_dispatch: ['Serah terima ke Admin', '⇄'], parts_stock: ['Sparepart Pusat', '▧'], inventory: ['Produk & stok', '▧'], transfers: ['Mutasi stok', '⇄'], cashier: ['Kasir', '▣'], service: ['Servis pelanggan', '⌁'], warranty: ['Garansi', '◈'], contacts: ['Pelanggan & supplier', '♙'], finance: ['Keuangan', 'Rp'], reports: ['Laporan', '▥'], return_reports: ['Laporan Return', '↩'], branches: ['Pengaturan Aplikasi', '⌂'] };
 
 function toast(message, error = false) {
   const old = document.querySelector('.toast');
@@ -228,7 +228,7 @@ function showShell() {
     ['Operasional laptop', '⌁', ['receiving','quality','qc_new','qc_handover','qc_archive']],
     ['Stok', '▧', ['inventory','parts_stock','transfers']],
     ['Penjualan & layanan', '▣', ['orders','service','warranty','contacts']],
-    ['Keuangan & laporan', 'Rp', ['finance','reports']],
+    ['Keuangan & laporan', 'Rp', ['finance','reports','return_reports']],
     ['Pengaturan', '⚙', ['branches']],
   ];
   const navButton = ([key, [, icon]]) => `<button class="nav-button${state.page === key ? ' active' : ''}" data-page="${key}"><span class="nav-icon">${icon}</span>${pageLabel(key)}</button>`;
@@ -585,6 +585,7 @@ async function showPage(name, { background = false } = {}) {
     else if (name === 'finance') await financePage(page);
     else if (name === 'branches') await branchesPage(page);
     else if (name === 'reports') await reportsPage(page);
+    else if (name === 'return_reports') await returnReportsPage(page);
     if (page.isConnected) bindPageBarcodeSearch(page);
     if (page.isConnected) compactMobileControls(page);
     const longTables = {
@@ -4522,6 +4523,102 @@ async function reportsPage(page) {
     selectedPeriod = buckets.get(button.dataset.reportDetail);
     openReportFinanceDetail(`Rincian ${selectedPeriod.key}`, reportBranch, selectedPeriod.rows, 'detail');
   }));
+}
+
+async function returnReportsPage(page) {
+  if (!canManage()) throw new Error('Laporan Return hanya tersedia untuk Pemilik toko.');
+  const filters = state.returnReportFilters ||= { branch:'all', range:'month', from:'', to:'', search:'' };
+  const branches = state.branches;
+  const branchOptions = `<option value="all" ${filters.branch==='all'?'selected':''}>Semua cabang</option>${branches.map(branch=>`<option value="${branch.id}" ${filters.branch===branch.id?'selected':''}>${esc(branch.name)}</option>`).join('')}`;
+  page.innerHTML = `${header('Laporan Return','Semua retur dan tukar laptop yang diproses Admin Pusat, dari seluruh cabang. Cocokkan uang refund, modal unit, dan dampak ke laba.',`<button type="button" class="btn" data-return-open-finance>Keuangan</button><button type="button" class="btn" data-return-open-profit>Laporan laba</button><select id="return-report-branch" class="branch-select" aria-label="Filter cabang">${branchOptions}</select>`)}
+    <section class="notice return-report-explainer"><b>Cara membaca laporan:</b> uang refund penuh dicatat sebagai kas keluar. Dampak laba hanya sebesar selisih harga jual dan modal unit, pada bulan retur. Transaksi penjualan asal tetap berada pada bulan saat penjualan dilakukan.</section>
+    <div class="cards report-summary return-report-summary" aria-live="polite">
+      <div class="card"><span class="card-label">Unit retur / tukar</span><span class="card-value" id="return-report-count">0</span><span class="card-sub" id="return-report-range-caption">Semua cabang</span></div>
+      <div class="card"><span class="card-label">Uang refund · kas keluar</span><span class="card-value" id="return-report-refund">Rp 0</span><span class="card-sub">Nominal yang dikembalikan kepada pembeli</span></div>
+      <div class="card"><span class="card-label">Pengurangan laba</span><span class="card-value" id="return-report-profit">Rp 0</span><span class="card-sub">Hanya margin transaksi laptop yang diretur</span></div>
+      <div class="card"><span class="card-label">Kas refund cocok</span><span class="card-value" id="return-report-reconciled">0 / 0</span><span class="card-sub">Nilai kas dicek dengan catatan retur</span></div>
+    </div>
+    <section class="panel table-panel return-report-panel"><div class="panel-head"><div><div class="panel-title">Histori retur per laptop</div><div class="panel-sub" id="return-report-result-count">Memuat histori retur…</div></div>
+      <div class="return-report-filters"><input type="search" class="search" id="return-report-search" value="${esc(filters.search)}" placeholder="Cari barcode, laptop, no. nota, pembeli…" aria-label="Cari histori retur" />
+        <select id="return-report-range" class="branch-select" aria-label="Periode histori"><option value="month" ${filters.range==='month'?'selected':''}>Bulan ini</option><option value="all" ${filters.range==='all'?'selected':''}>Semua waktu</option><option value="custom" ${filters.range==='custom'?'selected':''}>Pilih tanggal</option></select>
+        <div class="return-report-dates" id="return-report-dates" ${filters.range==='custom'?'':'hidden'}><label>Dari <input type="date" id="return-report-from" value="${esc(filters.from)}" /></label><label>Sampai <input type="date" id="return-report-to" value="${esc(filters.to)}" /></label></div>
+      </div></div>
+      <div class="table-wrap"><table class="return-report-table"><thead><tr><th>WAKTU RETURN</th><th>LAPTOP / BARCODE</th><th>NOTA ASAL / PEMBELI</th><th>CABANG</th><th>PROSES / KONDISI UNIT</th><th>NILAI RETURN</th><th>MODAL DASAR</th><th>DAMPAK LABA</th><th>CATATAN ADMIN</th></tr></thead><tbody id="return-report-body"><tr><td colspan="9"><div class="empty">Memuat data return…</div></td></tr></tbody></table></div>
+      <div class="report-sales-pagination"><span role="status" id="return-report-count-label"></span><nav class="finance-table-pages" aria-label="Halaman histori retur"><button type="button" class="small-btn" id="return-report-prev">Sebelumnya</button><span role="status" id="return-report-page"></span><button type="button" class="small-btn" id="return-report-next">Berikutnya</button></nav></div>
+    </section>`;
+  const branchId = filters.branch;
+  let returnsQuery = supabase.from('sale_returns').select('id,branch_id,sale_id,sale_item_id,return_number,mode,disposition,reason,original_amount,original_cost,replacement_product_name,replacement_barcode,replacement_price,replacement_cost,payment_method,created_by,created_at,branches(name),sales(receipt_number,customer_name,created_at),sale_items(product_name,stock_items(barcode))').eq('organization_id',state.organization.id).order('created_at',{ascending:false});
+  let cashQuery = supabase.from('cash_transactions').select('source_id,branch_id,direction,category,amount,created_at').eq('organization_id',state.organization.id).eq('source_type','sale_return').order('created_at',{ascending:false});
+  if (branchId !== 'all') { returnsQuery=returnsQuery.eq('branch_id',branchId); cashQuery=cashQuery.eq('branch_id',branchId); }
+  const [returns,returnCash] = await Promise.all([fetchAllRows(returnsQuery),fetchAllRows(cashQuery)]);
+  if (!page.isConnected || state.page !== 'return_reports' || filters.branch !== branchId) return;
+  const cashByReturn = new Map();
+  returnCash.forEach(row=>{ const rows=cashByReturn.get(row.source_id)||[]; rows.push(row); cashByReturn.set(row.source_id,rows); });
+  const dispositionLabels={available:'Layak dijual kembali',repair_needed:'Perlu diperbaiki',not_sellable:'Karantina / tidak layak jual'};
+  const rows=returns.map(item=>{
+    const refund=item.mode==='refund';
+    const originalAmount=Number(item.original_amount||0), originalCost=Number(item.original_cost||0);
+    const replacementPrice=Number(item.replacement_price||0), replacementCost=Number(item.replacement_cost||0);
+    const profitImpact=refund?-(originalAmount-originalCost):(replacementPrice-originalAmount)-(item.disposition==='not_sellable'?replacementCost:replacementCost-originalCost);
+    const expectedCash=refund?originalAmount:Math.abs(replacementPrice-originalAmount);
+    const movements=cashByReturn.get(item.id)||[];
+    const cashAmount=movements.reduce((sum,row)=>sum+Number(row.amount||0),0);
+    const expectedDirection=refund?'expense':replacementPrice>originalAmount?'income':replacementPrice<originalAmount?'expense':'none';
+    const directionMatches=expectedDirection==='none'?movements.length===0:movements.every(row=>row.direction===expectedDirection);
+    const cashMatches=Math.abs(cashAmount-expectedCash)<0.01&&directionMatches;
+    const refundAmount=refund?cashAmount:0;
+    const sale=item.sales||{};
+    const unitName=item.sale_items?.product_name||'Laptop';
+    const barcode=item.sale_items?.stock_items?.barcode||'—';
+    const branch=item.branches?.name||branchName(item.branch_id);
+    const saleDate=sale.created_at?new Date(sale.created_at).toLocaleDateString('id-ID'):'—';
+    const returnDate=new Date(item.created_at).toLocaleString('id-ID');
+    const processLabel=refund?'Retur & refund':'Tukar unit';
+    const valueLabel=refund?`Refund ${money(originalAmount)}`:`Selisih ${money(replacementPrice-originalAmount)}`;
+    const note=(item.reason||'').replace(/^Alasan:\s*/,'');
+    const searchText=[item.return_number,unitName,barcode,sale.receipt_number,sale.customer_name,branch,item.reason,processLabel].join(' ').toLocaleLowerCase('id-ID');
+    const html=`<tr data-return-row data-date="${new Date(item.created_at).toLocaleDateString('sv-SE')}" data-branch="${item.branch_id}" data-search="${esc(searchText)}"><td class="product-name">${esc(returnDate)}<div class="field-hint">${esc(item.return_number)}</div></td><td class="product-name">${esc(unitName)}<div class="field-hint">${esc(barcode)}</div></td><td>${esc(sale.receipt_number||'—')}<div class="field-hint">${esc(sale.customer_name||'Pembeli umum')} · dijual ${esc(saleDate)}</div></td><td>${esc(branch)}</td><td>${processLabel}<div class="field-hint">${esc(dispositionLabels[item.disposition]||item.disposition)}</div><div class="field-hint">Diproses Admin Pusat</div></td><td><b>${esc(valueLabel)}</b>${refund?`<div class="field-hint">Kas keluar ${money(cashAmount)} · <span class="pill ${cashMatches?'':'warn'}">${cashMatches?'Sesuai':'Perlu cek'}</span></div>`:`<div class="field-hint">${esc(movements.map(row=>`${row.direction==='income'?'Masuk':'Keluar'} ${money(row.amount)}`).join(' · ')||'Tanpa selisih kas')}</div>`}</td><td>${money(originalCost)}</td><td><b>${money(profitImpact)}</b><div class="field-hint">${refund?'Margin retur':'Dampak tukar'}</div></td><td><div class="return-report-note">${esc(note||'Tidak ada catatan admin')}</div></td></tr>`;
+    return {item,refund,refundAmount,profitImpact,cashMatches,html,searchText};
+  });
+  const body=page.querySelector('#return-report-body');
+  const search=page.querySelector('#return-report-search'), range=page.querySelector('#return-report-range'), branch=page.querySelector('#return-report-branch');
+  const from=page.querySelector('#return-report-from'), to=page.querySelector('#return-report-to'), dateFields=page.querySelector('#return-report-dates');
+  const resultCount=page.querySelector('#return-report-result-count'), countLabel=page.querySelector('#return-report-count-label'), pageLabelEl=page.querySelector('#return-report-page');
+  const prev=page.querySelector('#return-report-prev'), next=page.querySelector('#return-report-next');
+  page.querySelector('[data-return-open-finance]').addEventListener('click',()=>{state.financeBranch='all';state.financeView={name:'cash',direction:'all'};showPage('finance');});
+  page.querySelector('[data-return-open-profit]').addEventListener('click',()=>{state.reportBranch='all';showPage('reports');});
+  let pageIndex=0; const pageSize=10;
+  const filterRows=()=>{
+    filters.search=search.value; filters.range=range.value; filters.from=from.value; filters.to=to.value; filters.branch=branch.value;
+    dateFields.hidden=range.value!=='custom';
+    const now=new Date(), monthStart=new Date(now.getFullYear(),now.getMonth(),1);
+    const start=range.value==='month'?monthStart:range.value==='custom'&&from.value?new Date(`${from.value}T00:00:00`):null;
+    const end=range.value==='custom'&&to.value?new Date(`${to.value}T23:59:59.999`):null;
+    const term=search.value.trim().toLocaleLowerCase('id-ID');
+    const filtered=rows.filter(row=>{
+      const date=new Date(row.item.created_at);
+      return (!term||row.searchText.includes(term))&&(branch.value==='all'||row.item.branch_id===branch.value)&&(!start||date>=start)&&(!end||date<=end);
+    });
+    const refundRows=filtered.filter(row=>row.refund);
+    const refundCashTotal=refundRows.reduce((sum,row)=>sum+row.refundAmount,0);
+    const profitReduction=refundRows.reduce((sum,row)=>sum-row.profitImpact,0);
+    const reconciled=refundRows.filter(row=>row.cashMatches).length;
+    page.querySelector('#return-report-count').textContent=String(filtered.length);
+    page.querySelector('#return-report-refund').textContent=money(refundCashTotal);
+    page.querySelector('#return-report-profit').textContent=money(profitReduction);
+    page.querySelector('#return-report-reconciled').textContent=`${reconciled} / ${refundRows.length}`;
+    page.querySelector('#return-report-range-caption').textContent=`${branch.value==='all'?'Semua cabang':branchName(branch.value)} · ${range.value==='month'?'bulan ini':range.value==='all'?'semua waktu':'tanggal pilihan'}`;
+    resultCount.textContent=`${filtered.length} unit ditemukan · seluruh cabang ${branch.value==='all'?'termasuk':`filter: ${branchName(branch.value)}`} · data retur diproses Admin Pusat`;
+    countLabel.textContent=`${filtered.length} unit retur / tukar`;
+    const pageCount=Math.max(1,Math.ceil(filtered.length/pageSize)); pageIndex=Math.min(pageIndex,pageCount-1);
+    body.innerHTML=filtered.length?filtered.slice(pageIndex*pageSize,(pageIndex+1)*pageSize).map(row=>row.html).join(''):'<tr><td colspan="9"><div class="empty">Tidak ada laptop return pada pilihan ini.</div></td></tr>';
+    pageLabelEl.textContent=filtered.length?`Halaman ${pageIndex+1} dari ${pageCount}`:'';
+    prev.disabled=pageIndex===0; next.disabled=pageIndex>=pageCount-1;
+  };
+  [search,range,branch,from,to].forEach(input=>input.addEventListener(input===search?'input':'change',()=>{pageIndex=0;filterRows();}));
+  prev.addEventListener('click',()=>{pageIndex--;filterRows();});
+  next.addEventListener('click',()=>{pageIndex++;filterRows();});
+  filterRows();
 }
 
 function reportFinanceTable(rows, mode, tableClass = '') {

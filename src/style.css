@@ -948,12 +948,31 @@ body { font-size: 14px; line-height: 1.5; }
 .app .nav-group-items .nav-button { min-height: 34px; padding-inline: 8px; font-size: 11px; }
 .app .nav-group:has(.nav-button.active) > .nav-group-toggle { color: #fff; }
 .app .nav-group:has(.nav-button.active) > .nav-group-toggle .nav-group-icon { color: var(--gold); }
+.return-report-explainer { margin-bottom: 14px; line-height: 1.65; }
+.return-report-summary { margin-bottom: 14px; }
+.return-report-panel .panel-head { align-items: flex-start; }
+.return-report-filters { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.return-report-filters .search { min-width: min(330px, 100%); }
+.return-report-dates { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.return-report-dates label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; }
+.return-report-dates input { min-height: 38px; border: 1px solid var(--line); background: #fff; padding: 0 8px; color: var(--ink); font: inherit; }
+.return-report-table { min-width: 1180px; }
+.return-report-table td { vertical-align: top; }
+.return-report-table td:first-child { min-width: 145px; }
+.return-report-table td:nth-child(2) { min-width: 155px; }
+.return-report-table td:nth-child(3) { min-width: 155px; }
+.return-report-table td:nth-child(6), .return-report-table td:nth-child(7), .return-report-table td:nth-child(8) { min-width: 120px; }
+.return-report-note { min-width: 180px; max-width: 290px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
 @media (max-width: 740px) {
   .app .nav-button { min-height: 44px; }
   .app .nav-group-toggle { min-height: 44px; }
   .app .nav-group-items .nav-button { min-height: 42px; }
   .app .mobile-menu { min-width: 34px; min-height: 44px; }
   .app .top-tools { gap: 5px; }
+  .return-report-filters, .return-report-filters > * { width: 100%; }
+  .return-report-dates { justify-content: space-between; }
+  .return-report-dates label { flex: 1; }
+  .return-report-dates input { min-width: 0; width: 100%; }
 }
 .service-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .service-summary .card, .report-summary .card { background: #edf6ed; border-top-color: #377449; }
