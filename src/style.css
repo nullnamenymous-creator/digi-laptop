@@ -2426,3 +2426,161 @@ body:has(.modal-backdrop, dialog[open], .prayer-panel:not([hidden])) .guardian-w
   .app .page:has(.owner-dashboard) .owner-kpi { padding: 13px 11px; }
   .app .page:has(.owner-dashboard) .owner-kpi > i { top: 9px; right: 9px; width: 25px; height: 25px; }
 }
+
+/* Frosted glass surfaces for the public catalog and product browsing flow. */
+.storefront {
+  background:
+    radial-gradient(ellipse at 8% 18%, rgb(91 177 132 / 12%), transparent 34%),
+    radial-gradient(ellipse at 92% 38%, rgb(223 190 112 / 13%), transparent 31%),
+    linear-gradient(150deg, #f4f8f3, #eaf1eb 58%, #f6f6ee);
+}
+.storefront-header {
+  top: 8px;
+  margin-block: 8px 12px;
+  padding: 10px clamp(10px, 2vw, 22px);
+  border: 1px solid rgb(255 255 255 / 82%);
+  border-radius: 20px !important;
+  background: rgb(248 252 249 / 78%);
+  box-shadow: 0 10px 30px rgb(22 61 42 / 9%), inset 0 1px rgb(255 255 255 / 94%);
+  -webkit-backdrop-filter: blur(20px) saturate(145%);
+  backdrop-filter: blur(20px) saturate(145%);
+}
+.storefront-header nav a {
+  border-color: rgb(255 255 255 / 82%);
+  border-radius: 999px !important;
+  background: rgb(255 255 255 / 55%);
+  box-shadow: inset 0 1px rgb(255 255 255 / 85%);
+  color: #214a38;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+.storefront-header nav a:hover { background: rgb(255 255 255 / 84%); }
+.storefront-header nav a[aria-current] {
+  border-color: rgb(89 170 121 / 50%);
+  border-radius: 999px !important;
+  background: linear-gradient(135deg, rgb(19 101 68 / 94%), rgb(8 70 50 / 94%));
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 12%), 0 5px 13px rgb(13 80 53 / 18%);
+  color: #fff;
+}
+.storefront-header > .storefront-staff {
+  border: 1px solid rgb(255 255 255 / 54%);
+  border-radius: 999px !important;
+  background: linear-gradient(135deg, rgb(25 99 68 / 94%), rgb(8 59 43 / 95%));
+  box-shadow: 0 7px 18px rgb(17 71 48 / 17%), inset 0 1px rgb(255 255 255 / 24%);
+}
+.storefront-hero {
+  border: 1px solid rgb(219 246 229 / 27%);
+  border-radius: 25px !important;
+  background: linear-gradient(145deg, rgb(7 41 31 / 94%), rgb(12 76 53 / 88%));
+  box-shadow: 0 20px 46px rgb(12 51 34 / 18%), inset 0 1px rgb(255 255 255 / 15%);
+}
+.storefront-hero .storefront-slide {
+  border: 1px solid rgb(226 250 235 / 17%);
+  border-radius: 20px !important;
+  background: linear-gradient(145deg, rgb(245 255 248 / 11%), rgb(213 246 226 / 5%));
+  box-shadow: inset 0 1px rgb(255 255 255 / 8%);
+  -webkit-backdrop-filter: blur(15px) saturate(125%);
+  backdrop-filter: blur(15px) saturate(125%);
+}
+.storefront-hero .storefront-slide-controls button {
+  border: 1px solid rgb(255 255 255 / 26%);
+  border-radius: 999px !important;
+  background: rgb(235 250 240 / 12%);
+  color: #fff;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+.storefront-hero .storefront-slide-controls button:hover { background: rgb(235 250 240 / 22%); }
+.storefront-filter-panel {
+  border-color: rgb(255 255 255 / 86%);
+  border-radius: 19px !important;
+  background: linear-gradient(145deg, rgb(255 255 255 / 79%), rgb(245 250 246 / 65%));
+  box-shadow: 0 12px 32px rgb(25 65 44 / 8%), inset 0 1px rgb(255 255 255 / 94%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  backdrop-filter: blur(16px) saturate(140%);
+}
+.storefront-filter-panel .storefront-filters > *,
+.storefront-filter-panel .storefront-quick-buttons button,
+.storefront-results-toolbar button {
+  border-color: rgb(168 196 176 / 50%);
+  border-radius: 999px !important;
+  background: rgb(255 255 255 / 72%);
+  color: #274b38;
+  box-shadow: inset 0 1px rgb(255 255 255 / 82%);
+}
+.storefront-filter-panel .storefront-filters > *:focus-visible,
+.storefront-filter-panel .storefront-quick-buttons button:focus-visible,
+.storefront-results-toolbar button:focus-visible { outline-color: #178456; }
+.storefront-filter-panel .storefront-quick-buttons button[aria-pressed="true"],
+.storefront-results-toolbar button[aria-pressed="true"] {
+  border-color: #176b49;
+  background: linear-gradient(135deg, #16794f, #0d593e);
+  color: #fff;
+}
+.storefront-grid { gap: 16px; }
+.storefront-card {
+  border: 1px solid rgb(255 255 255 / 88%);
+  border-radius: 18px !important;
+  background: linear-gradient(145deg, rgb(255 255 255 / 86%), rgb(242 248 243 / 72%));
+  box-shadow: 0 12px 28px rgb(20 62 41 / 9%), inset 0 1px rgb(255 255 255 / 96%);
+  transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+.storefront-card:hover,
+.storefront-card:focus-visible {
+  transform: translateY(-2px);
+  border-color: rgb(74 157 105 / 58%);
+  box-shadow: 0 17px 35px rgb(20 62 41 / 14%), inset 0 1px #fff;
+}
+.storefront-card .storefront-photo {
+  border-color: rgb(255 255 255 / 92%);
+  border-radius: 13px !important;
+  background: linear-gradient(145deg, rgb(233 241 235 / 86%), rgb(250 252 249 / 68%));
+  box-shadow: inset 0 1px rgb(255 255 255 / 94%);
+}
+.storefront-card .storefront-photo img { border-radius: 9px !important; }
+.storefront-card-body { color: #284537; }
+.storefront-card-action {
+  border: 1px solid rgb(255 255 255 / 26%);
+  border-radius: 999px !important;
+  background: linear-gradient(135deg, rgb(27 124 80 / 95%), rgb(13 82 57 / 96%));
+  box-shadow: inset 0 1px rgb(255 255 255 / 20%);
+  color: #fff;
+}
+.storefront-card:hover .storefront-card-action,
+.storefront-card:focus-visible .storefront-card-action { background: linear-gradient(135deg, #259966, #0b6342); color: #fff; }
+.storefront-footer {
+  border: 1px solid rgb(212 242 222 / 18%);
+  border-radius: 20px !important;
+  background: linear-gradient(140deg, rgb(8 50 37 / 93%), rgb(12 75 52 / 89%));
+  box-shadow: 0 15px 38px rgb(11 48 33 / 16%), inset 0 1px rgb(255 255 255 / 12%);
+  -webkit-backdrop-filter: blur(16px) saturate(130%);
+  backdrop-filter: blur(16px) saturate(130%);
+}
+.public-product-dialog {
+  border-color: rgb(255 255 255 / 82%);
+  border-radius: 20px !important;
+  background: rgb(249 252 249 / 96%);
+  box-shadow: 0 24px 70px rgb(0 30 19 / 28%);
+}
+.public-product-dialog::backdrop { background: rgb(3 27 20 / 66%); -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); }
+.public-product-dialog > header,
+.public-product-dialog > footer { background: rgb(249 252 249 / 94%); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+@media (max-width: 760px) {
+  .storefront-header { top: 4px; margin-block: 4px 10px; padding: 8px 9px; border-radius: 16px !important; }
+  .storefront-header nav a { min-height: 44px; border-radius: 999px !important; }
+  .storefront-header > .storefront-staff { min-height: 44px; padding-inline: 11px; }
+  .storefront-hero { border-radius: 20px !important; }
+  .storefront-hero .storefront-slide { border-radius: 15px !important; }
+  .storefront-filter-panel { padding: 8px; border-radius: 16px !important; }
+  .storefront-filter-panel .storefront-filters > *,
+  .storefront-filter-panel .storefront-quick-buttons button,
+  .storefront-results-toolbar button { min-height: 44px; }
+  .storefront-grid { gap: 10px; }
+  .storefront-card { border-radius: 15px !important; }
+  .storefront-card .storefront-photo { border-radius: 11px !important; }
+  .storefront-card-action { min-height: 44px; border-radius: 999px !important; }
+  .storefront-footer { border-radius: 16px !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .storefront-card { transition: none; }
+}
