@@ -736,6 +736,123 @@ async function showBestSellingProducts(panel) {
   }
 }
 
+function ownerSalesTrendSvg(days, dailySales) {
+  const width = 1000, height = 260, padX = 46, padY = 22;
+  const max = Math.max(1, ...dailySales.map(row => row.total));
+  const points = dailySales.map((row, index) => ({
+    ...row,
+    x: padX + index * (width - padX * 2) / Math.max(1, dailySales.length - 1),
+    y: height - padY - row.total / max * (height - padY * 2),
+  }));
+  const line = points.map((point, index) => `${index ? 'L' : 'M'}${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(' ');
+  const area = `${line} L${points.at(-1)?.x || padX},${height - padY} L${points[0]?.x || padX},${height - padY} Z`;
+  const ticks = [0, .5, 1].map(fraction => {
+    const y = height - padY - fraction * (height - padY * 2);
+    return `<line x1="${padX}" x2="${width-padX}" y1="${y}" y2="${y}" class="owner-chart-grid"/><text x="${padX-8}" y="${y+4}" text-anchor="end" class="owner-chart-axis">${esc(money(max*fraction).replace('Rp ','Rp').replace('Rp ',''))}</text>`;
+  }).join('');
+  const labels = [0, Math.floor((days-1)/3), Math.floor((days-1)*2/3), days-1]
+    .filter((value,index,array)=>array.indexOf(value)===index)
+    .map(index=>`<text x="${points[index]?.x || padX}" y="${height-2}" text-anchor="middle" class="owner-chart-axis">${new Date(`${dailySales[index]?.key}T00:00:00`).toLocaleDateString('id-ID',{day:'numeric',month:'short'})}</text>`).join('');
+  const dots = points.map((point,index)=>`<circle cx="${point.x}" cy="${point.y}" r="4" class="owner-chart-dot"><title>${esc(new Date(`${point.key}T00:00:00`).toLocaleDateString('id-ID'))}: ${esc(money(point.total))} · ${point.count} transaksi</title></circle>`).join('');
+  return `<svg class="owner-sales-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Grafik omzet penjualan ${days} hari terakhir"><defs><linearGradient id="owner-chart-gradient" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#16774e"/><stop offset="100%" stop-color="#16774e" stop-opacity="0"/></linearGradient></defs>${ticks}<path d="${area}" class="owner-chart-area"/><path d="${line}" class="owner-chart-line"/>${dots}${labels}</svg>`;
+}
+
+function ownerBrandDonut(rows) {
+  const total = rows.reduce((sum,row)=>sum+row.quantity,0);
+  if (!total) return '<div class="empty"><b>Belum ada penjualan</b>Data merek akan muncul setelah transaksi tercatat.</div>';
+  const palette = ['#126b47','#cf9b37','#3375b7','#8758b2','#d4774a'];
+  const circumference = 2 * Math.PI * 42;
+  let offset = 0;
+  const circles = rows.map((row,index)=>{
+    const length = row.quantity / total * circumference;
+    const circle = `<circle cx="60" cy="60" r="42" fill="none" stroke="${palette[index%palette.length]}" stroke-width="15" stroke-dasharray="${length} ${circumference-length}" stroke-dashoffset="${-offset}"/>`;
+    offset += length;
+    return circle;
+  }).join('');
+  return `<div class="owner-brand-donut-wrap"><svg viewBox="0 0 120 120" class="owner-brand-donut" role="img" aria-label="Proporsi unit terjual berdasarkan merek"><g transform="rotate(-90 60 60)">${circles}</g><text x="60" y="56" text-anchor="middle" class="owner-donut-total">${total}</text><text x="60" y="72" text-anchor="middle" class="owner-donut-caption">unit</text></svg><ul class="owner-brand-legend">${rows.map((row,index)=>`<li><i style="--legend-color:${palette[index%palette.length]}"></i><span>${esc(row.name)}</span><b>${row.quantity}</b></li>`).join('')}</ul></div>`;
+}
+
+async function ownerPremiumDashboard(page, days = 30) {
+  const requestId = state.ownerDashboardRequestId = (state.ownerDashboardRequestId || 0) + 1;
+  const selectedDays = [14,30,90].includes(Number(days)) ? Number(days) : 30;
+  const today = new Date(); today.setHours(0,0,0,0);
+  const start = new Date(today); start.setDate(start.getDate()-selectedDays+1);
+  const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
+  const activeBranchIds = state.branches.filter(branch=>branch.is_active).map(branch=>branch.id);
+  const salesQueryStart = start < monthStart ? start : monthStart;
+  const [sales, stock, cash] = await Promise.all([
+    fetchAllRows(supabase.from('sales').select('total,branch_id,created_at,branches(name),sale_items(product_name,quantity,line_total,products(category,brand))').gte('created_at',salesQueryStart.toISOString()).order('created_at')),
+    fetchAllRows(supabase.from('stock_items').select('branch_id,status,quantity,products!inner(category,brand)').in('status',['available','reserved_online']).eq('products.category','Laptop')),
+    fetchAllRows(supabase.from('cash_transactions').select('direction,amount,created_at').gte('created_at',monthStart.toISOString())),
+  ]);
+  if (!page.isConnected || state.page !== 'dashboard' || state.profile.role !== 'owner' || state.ownerDashboardRequestId !== requestId) return;
+  const byDay = new Map();
+  const dailySales = Array.from({length:selectedDays},(_,index)=>{
+    const date = new Date(start); date.setDate(start.getDate()+index);
+    const key = date.toLocaleDateString('sv-SE');
+    const row = {key,total:0,count:0,units:0}; byDay.set(key,row); return row;
+  });
+  const models = new Map(), brands = new Map(), branchSales = new Map();
+  let todayTotal=0, todayCount=0, monthUnits=0;
+  for (const sale of sales) {
+    const key = new Date(sale.created_at).toLocaleDateString('sv-SE');
+    const daily = byDay.get(key);
+    if (daily) { daily.total+=Number(sale.total||0); daily.count++; }
+    if (new Date(sale.created_at)>=today) { todayTotal+=Number(sale.total||0); todayCount++; }
+    if (new Date(sale.created_at)>=monthStart) {
+      for (const line of sale.sale_items||[]) if (line.products?.category==='Laptop') monthUnits+=Number(line.quantity||0);
+    }
+    if (new Date(sale.created_at)>=today) {
+      const branchId=sale.branch_id, branch=branchSales.get(branchId)||{name:sale.branches?.name||branchName(branchId),total:0,count:0};
+      branch.total+=Number(sale.total||0);branch.count++;branchSales.set(branchId,branch);
+    }
+    if (new Date(sale.created_at)<start) continue;
+    for (const line of sale.sale_items||[]) {
+      if (line.products?.category!=='Laptop') continue;
+      const quantity=Number(line.quantity||0);
+      const model=models.get(line.product_name)||{name:line.product_name||'Laptop',quantity:0,revenue:0};
+      model.quantity+=quantity;model.revenue+=Number(line.line_total||0);models.set(line.product_name||'Laptop',model);
+      const brandName=line.products?.brand||'Merek lain';
+      const brand=brands.get(brandName)||{name:brandName,quantity:0};brand.quantity+=quantity;brands.set(brandName,brand);
+    }
+  }
+  const topModels=[...models.values()].sort((a,b)=>b.quantity-a.quantity||b.revenue-a.revenue).slice(0,5);
+  const topMax=Math.max(1,...topModels.map(row=>row.quantity));
+  const topModelMarkup=topModels.map((row,index)=>`<li class="owner-model-row"><span class="owner-model-rank">${String(index+1).padStart(2,'0')}</span><div class="owner-model-main"><div><b>${esc(row.name)}</b><span>${row.quantity} unit</span></div><i><em style="width:${Math.max(3,row.quantity/topMax*100)}%"></em></i></div><strong>${money(row.revenue)}</strong></li>`).join('')||'<div class="empty">Belum ada penjualan pada periode ini.</div>';
+  const brandRows=[...brands.values()].sort((a,b)=>b.quantity-a.quantity).slice(0,4);
+  const brandOther=[...brands.values()].sort((a,b)=>b.quantity-a.quantity).slice(4).reduce((sum,row)=>sum+row.quantity,0);
+  if (brandOther) brandRows.push({name:'Merek lainnya',quantity:brandOther});
+  const brandStock=new Map();
+  for (const item of stock) {
+    const row=brandStock.get(item.branch_id)||{ready:0,reserved:0};
+    row[item.status==='available'?'ready':'reserved']+=Number(item.quantity||0);brandStock.set(item.branch_id,row);
+  }
+  const readyTotal=[...brandStock.values()].reduce((sum,row)=>sum+row.ready,0);
+  const reservedTotal=[...brandStock.values()].reduce((sum,row)=>sum+row.reserved,0);
+  const stockMax=Math.max(1,...activeBranchIds.map(id=>{const row=brandStock.get(id)||{ready:0,reserved:0};return row.ready+row.reserved;}));
+  const stockBars=state.branches.filter(branch=>branch.is_active).map(branch=>{
+    const row=brandStock.get(branch.id)||{ready:0,reserved:0};
+    const readyWidth=row.ready/stockMax*100,reservedWidth=row.reserved/stockMax*100;
+    return `<li class="owner-stock-row"><span title="${esc(branch.name)}">${esc(branch.name)}</span><div class="owner-stock-track" role="img" aria-label="${esc(branch.name)}: ${row.ready} siap jual, ${row.reserved} dipesan"><i style="width:${readyWidth}%"></i><em style="width:${reservedWidth}%"></em></div><b>${row.ready+row.reserved}</b></li>`;
+  }).join('');
+  const cashIn=cash.filter(row=>row.direction==='income').reduce((sum,row)=>sum+Number(row.amount||0),0);
+  const cashOut=cash.filter(row=>row.direction==='expense').reduce((sum,row)=>sum+Number(row.amount||0),0);
+  const salesTotal=dailySales.reduce((sum,row)=>sum+row.total,0);
+  const branchSalesTotal=[...branchSales.values()].reduce((sum,row)=>sum+row.total,0);
+  const branchRows=state.branches.filter(branch=>branch.is_active).map(branch=>{const row=branchSales.get(branch.id)||{total:0,count:0};return `<tr><td>${esc(branch.name)}</td><td>${row.count}</td><td><b>${money(row.total)}</b></td><td><div class="owner-branch-meter"><i style="width:${branchSalesTotal?row.total/branchSalesTotal*100:0}%"></i></div></td></tr>`;}).join('');
+  page.innerHTML=`<section class="owner-dashboard">
+    <header class="owner-dashboard-hero"><div><span class="owner-dashboard-kicker">DIGITAL LAPTOP JOMBANG · EXECUTIVE OVERVIEW</span><h1>Ringkasan bisnis</h1><p>Pantau penjualan, persediaan, dan arus kas seluruh cabang dari satu tempat.</p></div><div class="owner-dashboard-date"><span>PERIODE DATA</span><b>${start.toLocaleDateString('id-ID',{day:'numeric',month:'short'})} – ${today.toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'})}</b></div></header>
+    <div class="owner-kpi-grid"><article class="owner-kpi owner-kpi-primary"><span>Omzet penjualan hari ini</span><b>${money(todayTotal)}</b><small>${todayCount} transaksi · semua cabang</small><i aria-hidden="true">↗</i></article><article class="owner-kpi"><span>Unit terjual bulan ini</span><b>${monthUnits.toLocaleString('id-ID')} <small>unit</small></b><small>Laptop · seluruh cabang</small><i aria-hidden="true">▣</i></article><article class="owner-kpi"><span>Kas bersih bulan ini</span><b>${money(cashIn-cashOut)}</b><small>Kas masuk ${money(cashIn)} · keluar ${money(cashOut)}</small><i aria-hidden="true">Rp</i></article><article class="owner-kpi"><span>Stok siap jual</span><b>${readyTotal.toLocaleString('id-ID')} <small>unit</small></b><small>${state.branches.filter(branch=>branch.is_active).length} cabang aktif</small><i aria-hidden="true">▤</i></article></div>
+    <section class="owner-dashboard-grid owner-dashboard-primary-grid"><article class="owner-chart-panel owner-sales-trend"><div class="owner-panel-heading"><div><span class="owner-panel-eyebrow">KINERJA PENJUALAN</span><h2>Tren omzet</h2><p>Nilai transaksi penjualan sebelum penyesuaian retur.</p></div><div class="owner-range-tabs" role="group" aria-label="Periode tren penjualan">${[14,30,90].map(value=>`<button type="button" data-owner-range="${value}" aria-pressed="${selectedDays===value}">${value} hari</button>`).join('')}</div></div><div class="owner-chart-total"><b>${money(salesTotal)}</b><span>${dailySales.reduce((sum,row)=>sum+row.count,0)} transaksi dalam ${selectedDays} hari</span></div>${ownerSalesTrendSvg(selectedDays,dailySales)}</article><article class="owner-chart-panel owner-top-models"><div class="owner-panel-heading"><div><span class="owner-panel-eyebrow">PRODUK UNGGULAN</span><h2>Model terlaris</h2><p>Berdasarkan unit laptop terjual pada periode ini.</p></div><span class="owner-chart-badge">TOP 5</span></div><ol class="owner-model-list">${topModelMarkup}</ol></article></section>
+    <section class="owner-dashboard-grid owner-dashboard-secondary-grid"><article class="owner-chart-panel"><div class="owner-panel-heading"><div><span class="owner-panel-eyebrow">KOMPOSISI PENJUALAN</span><h2>Unit terjual per merek</h2><p>Distribusi unit laptop per merek pada periode ini.</p></div></div>${ownerBrandDonut(brandRows)}</article><article class="owner-chart-panel"><div class="owner-panel-heading"><div><span class="owner-panel-eyebrow">PERSEDIAAN CABANG</span><h2>Stok laptop per cabang</h2><p>Siap jual dibanding unit yang dipesan online.</p></div><span class="owner-chart-badge">${(readyTotal+reservedTotal).toLocaleString('id-ID')} UNIT</span></div><div class="owner-stock-legend"><span><i></i>Siap jual</span><span><i></i>Dipesan</span></div><ul class="owner-stock-list">${stockBars||'<li class="empty">Belum ada stok laptop.</li>'}</ul><div class="owner-stock-totals"><span>Siap jual <b>${readyTotal}</b></span><span>Dipesan <b>${reservedTotal}</b></span></div></article></section>
+    <section class="owner-dashboard-grid owner-dashboard-bottom-grid"><article class="owner-chart-panel owner-branch-sales"><div class="owner-panel-heading"><div><span class="owner-panel-eyebrow">PERFORMA CABANG</span><h2>Penjualan hari ini</h2><p>Bandingkan transaksi dan omzet antar cabang.</p></div><button class="link-button" type="button" data-owner-reports>Lihat laporan →</button></div><div class="table-wrap"><table><thead><tr><th>CABANG</th><th>TRANSAKSI</th><th>OMZET HARI INI</th><th>PROPORSI</th></tr></thead><tbody>${branchRows}</tbody></table></div></article><article class="owner-dashboard-quick"><span class="owner-panel-eyebrow">AKSES CEPAT</span><h2>Kelola operasional</h2>${[['inventory','▤','Produk & stok'],['transfers','⇄','Mutasi stok'],['finance','Rp','Keuangan'],['reports','▥','Laporan']].filter(([key])=>rolePages().includes(key)).map(([key,icon,label])=>`<button type="button" data-go="${key}"><i>${icon}</i><b>${label}</b><span>→</span></button>`).join('')}</article></section>
+    <div class="owner-dashboard-note">Kas bersih memakai transaksi kas yang benar-benar masuk/keluar. Omzet penjualan tidak otomatis dikurangi retur, sehingga laporan retur dan keuangan tetap menjadi rujukan dampak retur.</div>
+  </section>`;
+  page.querySelectorAll('[data-owner-range]').forEach(button=>button.addEventListener('click',()=>ownerPremiumDashboard(page,Number(button.dataset.ownerRange))));
+  page.querySelectorAll('[data-go]').forEach(button=>button.addEventListener('click',()=>showPage(button.dataset.go)));
+  page.querySelector('[data-owner-reports]')?.addEventListener('click',()=>showPage('reports'));
+}
+
 async function centralDashboardPage(page) {
   const branchId = state.branchId;
   const financeMonthStart=new Date();financeMonthStart.setDate(1);financeMonthStart.setHours(0,0,0,0);
@@ -790,6 +907,7 @@ async function centralDashboardPage(page) {
 }
 
 async function dashboardPage(page) {
+  if (state.profile.role === 'owner') return ownerPremiumDashboard(page);
   if (canIntake()) return centralDashboardPage(page);
   let stockQuery = supabase.from('stock_items').select('quantity').eq('branch_id', state.branchId).eq('status', 'available');
   let laptopStockQuery = supabase.from('stock_items').select('quantity,products!inner(brand,category)').eq('branch_id', state.branchId).eq('status', 'available').eq('products.category', 'Laptop');
