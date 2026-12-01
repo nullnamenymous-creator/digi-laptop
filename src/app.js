@@ -657,10 +657,10 @@ function normalizeCustomerPhone(phone) {
 
 function saleReferralSummary(sales, title, subtitle, dashboard = false) {
   const totals = new Map(dashboard
-    ? [...saleReferralLabels.keys()].map(source => [source, { count: 0, revenue: 0 }]) : []);
+    ? [...saleReferralLabels.keys(), 'unrecorded'].map(source => [source, { count: 0, revenue: 0 }]) : []);
   for (const sale of sales) {
-    const source = sale.referral_source || '';
-    if (dashboard && !saleReferralLabels.has(source)) continue;
+    const source = sale.referral_source || (dashboard ? 'unrecorded' : '');
+    if (dashboard && !saleReferralLabels.has(source) && source !== 'unrecorded') continue;
     const entry = totals.get(source) || { count: 0, revenue: 0 };
     entry.count++;
     entry.revenue += Number(sale.report_total ?? sale.total);
@@ -669,12 +669,15 @@ function saleReferralSummary(sales, title, subtitle, dashboard = false) {
   const rows = [...totals].sort((a, b) => b[1].count - a[1].count || b[1].revenue - a[1].revenue);
   if (dashboard) {
     const symbols = { facebook: 'f', tiktok: '♪', recommendation: '★', walk_in: '⌂', other: '…' };
+    const visibleRows = rows.filter(([, entry]) => entry.count > 0);
+    const maxCount = Math.max(1, ...visibleRows.map(([, entry]) => entry.count));
     return `<section class="panel referral-dashboard"><div class="panel-head"><div><div class="panel-title">${title}</div>
       <div class="panel-sub">${subtitle}</div></div></div>
-      <ol class="referral-cards">${rows.map(([source, entry], index) => `<li class="referral-card${index < 3 && entry.count > 0 ? ' referral-card-top' : ''}">
-        <span class="referral-icon" data-referral-icon="${esc(saleReferralLabels.has(source) ? source : 'other')}" aria-hidden="true"><i>${symbols[source] || ''}</i></span>
-        <div><strong>${esc(saleReferralLabels.get(source) || 'Belum dicatat')}</strong><small>${entry.count} transaksi · ${money(entry.revenue)}</small></div>
-      </li>`).join('')}</ol></section>`;
+      <ol class="referral-bars">${visibleRows.map(([source, entry], index) => `<li class="referral-bar-row${index < 3 ? ' referral-card-top' : ''}">
+        <span class="referral-icon" data-referral-icon="${esc(saleReferralLabels.has(source) ? source : 'other')}" aria-hidden="true"><i>${symbols[source] || '?'}</i></span>
+        <div class="referral-bar-main"><div><strong>${esc(saleReferralLabels.get(source) || 'Belum dicatat')}</strong><small>${entry.count} transaksi · ${money(entry.revenue)}</small></div>
+          <i class="referral-bar-track" role="img" aria-label="${entry.count} transaksi"><em style="width:${Math.max(2, entry.count / maxCount * 100)}%"></em></i></div>
+      </li>`).join('') || '<li class="empty">Belum ada transaksi pada periode ini.</li>'}</ol></section>`;
   }
   return `<section class="panel table-panel"><div class="panel-head"><div><div class="panel-title">${title}</div>
     <div class="panel-sub">${subtitle}</div></div></div><div class="table-wrap"><table>
@@ -694,11 +697,11 @@ async function showOwnerReferrals(panel) {
   start.setHours(0, 0, 0, 0);
   try {
     const sales = await fetchAllRows(supabase.from('sales').select('referral_source,total')
-      .eq('organization_id', state.organization.id).not('referral_source', 'is', null)
+      .eq('organization_id', state.organization.id)
       .gte('created_at', start.toISOString()).abortSignal(AbortSignal.timeout(10000)));
     if (!panel.isConnected || !canManage()) return;
-    panel.innerHTML = saleReferralSummary(sales, 'Referensi penjualan terbanyak',
-      'Semua cabang bulan ini · diurutkan menurut jumlah transaksi', true);
+    panel.innerHTML = saleReferralSummary(sales, 'Asal pembeli',
+      `Semua cabang · transaksi sejak ${start.toLocaleDateString('id-ID', { day: 'numeric', month: 'long' })}`, true);
   } catch {
     if (panel.isConnected) panel.querySelector('[role="status"]').textContent = 'Referensi penjualan belum bisa dimuat.';
   }
@@ -781,7 +784,7 @@ async function ownerPremiumDashboard(page, days = 30) {
   const activeBranchIds = state.branches.filter(branch=>branch.is_active).map(branch=>branch.id);
   const salesQueryStart = start < monthStart ? start : monthStart;
   const [sales, stock, cash] = await Promise.all([
-    fetchAllRows(supabase.from('sales').select('total,branch_id,created_at,branches(name),sale_items(product_name,quantity,line_total,products(category,brand))').gte('created_at',salesQueryStart.toISOString()).order('created_at')),
+    fetchAllRows(supabase.from('sales').select('total,branch_id,created_at,referral_source,branches(name),sale_items(product_name,quantity,line_total,products(category,brand))').gte('created_at',salesQueryStart.toISOString()).order('created_at')),
     fetchAllRows(supabase.from('stock_items').select('branch_id,status,quantity,products!inner(category,brand)').in('status',['available','reserved_online']).eq('products.category','Laptop')),
     fetchAllRows(supabase.from('cash_transactions').select('direction,amount,created_at').gte('created_at',monthStart.toISOString())),
   ]);
@@ -839,10 +842,13 @@ async function ownerPremiumDashboard(page, days = 30) {
   const cashOut=cash.filter(row=>row.direction==='expense').reduce((sum,row)=>sum+Number(row.amount||0),0);
   const salesTotal=dailySales.reduce((sum,row)=>sum+row.total,0);
   const branchSalesTotal=[...branchSales.values()].reduce((sum,row)=>sum+row.total,0);
+  const referralSales=sales.filter(sale=>new Date(sale.created_at)>=start);
+  const referralMarkup=saleReferralSummary(referralSales,'Asal pembeli',`Semua cabang · ${selectedDays} hari terakhir`,true);
   const branchRows=state.branches.filter(branch=>branch.is_active).map(branch=>{const row=branchSales.get(branch.id)||{total:0,count:0};return `<tr><td>${esc(branch.name)}</td><td>${row.count}</td><td><b>${money(row.total)}</b></td><td><div class="owner-branch-meter"><i style="width:${branchSalesTotal?row.total/branchSalesTotal*100:0}%"></i></div></td></tr>`;}).join('');
   page.innerHTML=`<section class="owner-dashboard">
     <header class="owner-dashboard-hero"><div><span class="owner-dashboard-kicker">DIGITAL LAPTOP JOMBANG · EXECUTIVE OVERVIEW</span><h1>Ringkasan bisnis</h1><p>Pantau penjualan, persediaan, dan arus kas seluruh cabang dari satu tempat.</p></div><div class="owner-dashboard-date"><span>PERIODE DATA</span><b>${start.toLocaleDateString('id-ID',{day:'numeric',month:'short'})} – ${today.toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'})}</b></div></header>
     <div class="owner-kpi-grid"><article class="owner-kpi owner-kpi-primary"><span>Omzet penjualan hari ini</span><b>${money(todayTotal)}</b><small>${todayCount} transaksi · semua cabang</small><i aria-hidden="true">↗</i></article><article class="owner-kpi"><span>Unit terjual bulan ini</span><b>${monthUnits.toLocaleString('id-ID')} <small>unit</small></b><small>Laptop · seluruh cabang</small><i aria-hidden="true">▣</i></article><article class="owner-kpi"><span>Kas bersih bulan ini</span><b>${money(cashIn-cashOut)}</b><small>Kas masuk ${money(cashIn)} · keluar ${money(cashOut)}</small><i aria-hidden="true">Rp</i></article><article class="owner-kpi"><span>Stok siap jual</span><b>${readyTotal.toLocaleString('id-ID')} <small>unit</small></b><small>${state.branches.filter(branch=>branch.is_active).length} cabang aktif</small><i aria-hidden="true">▤</i></article></div>
+    ${referralMarkup}
     <section class="owner-dashboard-grid owner-dashboard-primary-grid"><article class="owner-chart-panel owner-sales-trend"><div class="owner-panel-heading"><div><span class="owner-panel-eyebrow">KINERJA PENJUALAN</span><h2>Tren omzet</h2><p>Nilai transaksi penjualan sebelum penyesuaian retur.</p></div><div class="owner-range-tabs" role="group" aria-label="Periode tren penjualan">${[14,30,90].map(value=>`<button type="button" data-owner-range="${value}" aria-pressed="${selectedDays===value}">${value} hari</button>`).join('')}</div></div><div class="owner-chart-total"><b>${money(salesTotal)}</b><span>${dailySales.reduce((sum,row)=>sum+row.count,0)} transaksi dalam ${selectedDays} hari</span></div>${ownerSalesTrendSvg(selectedDays,dailySales)}</article><article class="owner-chart-panel owner-top-models"><div class="owner-panel-heading"><div><span class="owner-panel-eyebrow">PRODUK UNGGULAN</span><h2>Model terlaris</h2><p>Berdasarkan unit laptop terjual pada periode ini.</p></div><span class="owner-chart-badge">TOP 5</span></div><ol class="owner-model-list">${topModelMarkup}</ol></article></section>
     <section class="owner-dashboard-grid owner-dashboard-secondary-grid"><article class="owner-chart-panel"><div class="owner-panel-heading"><div><span class="owner-panel-eyebrow">KOMPOSISI PENJUALAN</span><h2>Unit terjual per merek</h2><p>Distribusi unit laptop per merek pada periode ini.</p></div></div>${ownerBrandDonut(brandRows)}</article><article class="owner-chart-panel"><div class="owner-panel-heading"><div><span class="owner-panel-eyebrow">PERSEDIAAN CABANG</span><h2>Stok laptop per cabang</h2><p>Siap jual dibanding unit yang dipesan online.</p></div><span class="owner-chart-badge">${(readyTotal+reservedTotal).toLocaleString('id-ID')} UNIT</span></div><div class="owner-stock-legend"><span><i></i>Siap jual</span><span><i></i>Dipesan</span></div><ul class="owner-stock-list">${stockBars||'<li class="empty">Belum ada stok laptop.</li>'}</ul><div class="owner-stock-totals"><span>Siap jual <b>${readyTotal}</b></span><span>Dipesan <b>${reservedTotal}</b></span></div></article></section>
     <section class="owner-dashboard-grid owner-dashboard-bottom-grid"><article class="owner-chart-panel owner-branch-sales"><div class="owner-panel-heading"><div><span class="owner-panel-eyebrow">PERFORMA CABANG</span><h2>Penjualan hari ini</h2><p>Bandingkan transaksi dan omzet antar cabang.</p></div><button class="link-button" type="button" data-owner-reports>Lihat laporan →</button></div><div class="table-wrap"><table><thead><tr><th>CABANG</th><th>TRANSAKSI</th><th>OMZET HARI INI</th><th>PROPORSI</th></tr></thead><tbody>${branchRows}</tbody></table></div></article><article class="owner-dashboard-quick"><span class="owner-panel-eyebrow">AKSES CEPAT</span><h2>Kelola operasional</h2>${[['inventory','▤','Produk & stok'],['transfers','⇄','Mutasi stok'],['finance','Rp','Keuangan'],['reports','▥','Laporan']].filter(([key])=>rolePages().includes(key)).map(([key,icon,label])=>`<button type="button" data-go="${key}"><i>${icon}</i><b>${label}</b><span>→</span></button>`).join('')}</article></section>
@@ -890,13 +896,13 @@ async function centralDashboardPage(page) {
     <section class="panel"><form id="central-unit-finder" class="finder-controls"><input id="central-unit-search" type="search" placeholder="Cari unit dengan barcode / QR label" aria-label="Cari unit berdasarkan barcode" required /><button class="btn" type="submit">Cari unit</button></form></section>
     <section class="cards laptop-unit-summary">${cards.map(([label, count, action]) => `<button type="button" class="card unit-summary-button" data-central-page="${action}"><span class="card-label">${label}</span><span class="card-value">${count} <small>unit</small></span></button>`).join('')}</section>
     <div class="notice">${quantity('awaiting_qc_handover')} unit lolos QC menunggu penerimaan fisik, belum termasuk stok siap distribusi. <button class="small-btn" type="button" data-open-handover>Buka serah terima QC</button></div>
+    ${canManage() ? ownerReferralSection : ''}
     ${canSelectBranches() ? branchStockSection : ''}
     ${canManage() ? bestSellingSection : ''}
     ${ownerFinanceOverview}
     <section class="panel table-panel"><div class="panel-head"><div><div class="panel-title">Distribusi per cabang</div><div class="panel-sub">Jumlah mutasi masuk ke setiap cabang</div></div></div><div class="table-wrap"><table><thead><tr><th>Cabang tujuan</th><th>Menunggu diterima</th><th>Sudah diterima</th></tr></thead><tbody>${state.branches.filter(branch => !branch.is_central).map(branch => `<tr><td>${esc(branch.name)}</td><td>${pending.filter(row => row.destination_branch_id === branch.id).length}</td><td>${received.get(branch.id) || 0}</td></tr>`).join('')}</tbody></table></div></section>
     <section class="panel table-panel"><div class="panel-head"><div class="panel-title">Mutasi menunggu diterima</div></div><div class="table-wrap"><table><thead><tr><th>Nomor mutasi</th><th>Tujuan</th><th>Jumlah unit</th><th>Tanggal kirim</th></tr></thead><tbody>${pending.map(row => `<tr><td>${esc(row.transfer_number)}</td><td>${esc(branchName(row.destination_branch_id))}</td><td>${unitCount(row)}</td><td>${new Date(row.created_at).toLocaleString('id-ID')}</td></tr>`).join('') || '<tr><td colspan="4">Tidak ada mutasi dalam perjalanan.</td></tr>'}</tbody></table></div></section>`;
   page.querySelector('#central-unit-finder').addEventListener('submit',event=>{event.preventDefault();openStockByBarcode(page.querySelector('#central-unit-search').value.trim());});
-  if (canManage()) page.insertAdjacentHTML('beforeend', ownerReferralSection);
   showOwnerBranchStock(page.querySelector('[data-owner-branch-stock]'));
   showOwnerReferrals(page.querySelector('[data-owner-referrals]'));
   showBestSellingProducts(page.querySelector('[data-best-selling]'));

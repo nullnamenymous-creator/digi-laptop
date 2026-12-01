@@ -1902,6 +1902,23 @@ button.storefront-card:focus-visible { outline: 2px solid #17633e; outline-offse
 .referral-icon[data-referral-icon="google_maps"] { background: linear-gradient(145deg,#fff,#dee9e2); }
 .referral-icon[data-referral-icon="google_maps"] i { width:14px; height:14px; display:grid; place-items:center; border-radius:50% 50% 50% 0; transform:translateY(-1px) rotate(-45deg); background:conic-gradient(#4285f4 30%,#34a853 30% 56%,#fbbc04 56% 75%,#ea4335 75%); }
 .referral-icon[data-referral-icon="google_maps"] i::after { content:''; width:5px; height:5px; border-radius:50%; background:white; }
+.referral-bars {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 22px;
+  margin: 0;
+  padding: 2px 18px 18px;
+  list-style: none;
+}
+.referral-bar-row { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 7px 0; }
+.referral-bar-main { flex: 1; min-width: 0; }
+.referral-bar-main > div { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.referral-bar-main strong { overflow: hidden; color: var(--ink); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.referral-bar-main small { flex: 0 0 auto; color: var(--muted); font-size: 10px; white-space: nowrap; }
+.referral-bar-track { display: block; height: 7px; margin-top: 7px; overflow: hidden; border-radius: 8px; background: #edf2ee; }
+.referral-bar-track em { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #16774e, #71c28c); }
+.referral-bars > .empty { grid-column: 1 / -1; }
+@media (max-width: 650px) { .referral-bars { grid-template-columns: 1fr; gap: 5px; padding-inline: 13px; } .referral-bar-main > div { align-items: flex-start; flex-direction: column; gap: 3px; } }
 
 .prayer-widget {
   position: fixed;
