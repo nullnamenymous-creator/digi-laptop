@@ -2289,3 +2289,140 @@ body:has(.modal-backdrop, dialog[open], .prayer-panel:not([hidden])) .guardian-w
   .app .sidebar .nav-group-items .nav-button,
   .app .sidebar > .nav > .nav-button { min-height: 44px; }
 }
+
+/* Dashboard glass surfaces only; layout, data and control behavior stay unchanged. */
+.app .page:has(.owner-dashboard) .owner-dashboard-hero,
+.app .page:has(.laptop-unit-summary) > .page-head,
+.app .page:has(.dashboard-summary-button) > .page-head.dashboard-slogan {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid rgb(155 218 185 / 24%);
+  border-radius: 20px !important;
+  background: linear-gradient(115deg, rgb(5 31 26 / 94%), rgb(9 70 51 / 88%) 64%, rgb(13 86 59 / 91%));
+  box-shadow: 0 16px 42px rgb(8 38 28 / 16%), inset 0 1px rgb(255 255 255 / 12%);
+  color: #f4fbf6;
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+  backdrop-filter: blur(18px) saturate(145%);
+}
+.app .page:has(.owner-dashboard) .owner-dashboard-hero::after,
+.app .page:has(.laptop-unit-summary) > .page-head::after,
+.app .page:has(.dashboard-summary-button) > .page-head.dashboard-slogan::after {
+  position: absolute;
+  z-index: -1;
+  inset: -110px -55px auto auto;
+  width: 300px;
+  height: 220px;
+  border: 1px solid rgb(151 230 186 / 12%);
+  border-radius: 50% !important;
+  background: radial-gradient(ellipse, rgb(83 221 151 / 16%), transparent 68%);
+  content: '';
+  pointer-events: none;
+}
+.app .page:has(.owner-dashboard) .owner-dashboard-hero { padding: 26px 30px; }
+.app .page:has(.owner-dashboard) .owner-dashboard-kicker,
+.app .page:has(.laptop-unit-summary) > .page-head .eyebrow,
+.app .page:has(.dashboard-summary-button) > .page-head .eyebrow { color: #88dfaf; }
+.app .page:has(.owner-dashboard) .owner-dashboard-hero h1,
+.app .page:has(.laptop-unit-summary) > .page-head h1,
+.app .page:has(.dashboard-summary-button) > .page-head h1 { color: #f4fbf6; }
+.app .page:has(.owner-dashboard) .owner-dashboard-hero p,
+.app .page:has(.laptop-unit-summary) > .page-head p,
+.app .page:has(.dashboard-summary-button) > .page-head p { color: #c2d9cd; }
+.app .page:has(.owner-dashboard) .owner-dashboard-date {
+  border-color: rgb(221 244 230 / 20%);
+  border-radius: 13px !important;
+  background: rgb(240 255 246 / 9%);
+  color: #fff;
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+.app .page:has(.owner-dashboard) .owner-dashboard-date span { color: #a8cdb8; }
+.app .page:has(.owner-dashboard) .owner-kpi,
+.app .page:has(.owner-dashboard) .owner-chart-panel,
+.app .page:has(.owner-dashboard) .owner-dashboard-quick {
+  border: 1px solid rgb(255 255 255 / 74%);
+  border-radius: 17px !important;
+  background: linear-gradient(145deg, rgb(255 255 255 / 88%), rgb(238 248 241 / 72%));
+  box-shadow: 0 10px 28px rgb(18 55 39 / 8%), inset 0 1px rgb(255 255 255 / 94%);
+  -webkit-backdrop-filter: blur(15px) saturate(135%);
+  backdrop-filter: blur(15px) saturate(135%);
+}
+.app .page:has(.owner-dashboard) .owner-kpi { border-top: 2px solid rgb(52 161 105 / 58%); }
+.app .page:has(.owner-dashboard) .owner-kpi-primary { background: linear-gradient(145deg, rgb(239 250 243 / 92%), rgb(225 244 233 / 78%)); }
+.app .page:has(.owner-dashboard) .owner-kpi > i {
+  border: 1px solid rgb(255 255 255 / 72%);
+  border-radius: 50% !important;
+  background: linear-gradient(145deg, #2ac486, #08794f);
+  box-shadow: 0 4px 12px rgb(15 133 84 / 24%), inset 0 1px rgb(255 255 255 / 42%);
+  color: #fff;
+}
+.app .page:has(.owner-dashboard) .owner-chart-panel { border-color: rgb(217 234 222 / 78%); }
+.app .page:has(.owner-dashboard) .owner-dashboard-note { border-radius: 11px !important; background: rgb(255 251 237 / 80%); }
+.app .page:has(.laptop-unit-summary) .laptop-unit-summary .card,
+.app .page:has(.dashboard-summary-button) .dashboard-summary-button,
+.app .page:has(.branch-stock-cards) .branch-stock-card {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 78%);
+  border-radius: 16px !important;
+  background: linear-gradient(145deg, rgb(255 255 255 / 84%), rgb(239 248 242 / 68%));
+  box-shadow: 0 10px 25px rgb(24 68 47 / 9%), inset 0 1px rgb(255 255 255 / 96%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  backdrop-filter: blur(14px) saturate(140%);
+  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+}
+.app .page:has(.laptop-unit-summary) .laptop-unit-summary .card:hover,
+.app .page:has(.dashboard-summary-button) .dashboard-summary-button:hover,
+.app .page:has(.branch-stock-cards) .branch-stock-card:hover {
+  transform: translateY(-2px);
+  border-color: rgb(64 170 115 / 46%);
+  box-shadow: 0 15px 30px rgb(24 68 47 / 13%), inset 0 1px #fff;
+}
+.app .page:has(.dashboard-summary-button) .dashboard-summary-button[data-dashboard-card="sales"] { background: linear-gradient(145deg, rgb(255 255 255 / 88%), rgb(228 245 234 / 80%)); }
+.app .page:has(.dashboard-summary-button) .dashboard-summary-button[data-dashboard-card="stock"] { background: linear-gradient(145deg, rgb(255 255 255 / 88%), rgb(231 241 252 / 78%)); }
+.app .page:has(.dashboard-summary-button) .dashboard-summary-button[data-dashboard-card="service"] { background: linear-gradient(145deg, rgb(255 255 255 / 88%), rgb(255 243 222 / 78%)); }
+.app .page:has(.dashboard-summary-button) .dashboard-summary-button[data-dashboard-card="branches"] { background: linear-gradient(145deg, rgb(255 255 255 / 88%), rgb(242 235 251 / 78%)); }
+.app .page:has(.dashboard-summary-button) .dashboard-summary-button::after,
+.app .page:has(.laptop-unit-summary) .laptop-unit-summary .card::after,
+.app .page:has(.branch-stock-cards) .branch-stock-card::after {
+  position: absolute;
+  inset: auto 13px 0;
+  height: 3px;
+  border-radius: 4px !important;
+  background: linear-gradient(90deg, #16a06b, #8ee3b2);
+  content: '';
+}
+.app .page:has(.dashboard-summary-button) .dashboard-summary-button .card-icon {
+  border-color: rgb(255 255 255 / 72%);
+  border-radius: 50% !important;
+  background: linear-gradient(145deg, #39c78c, #0d8156);
+  box-shadow: 0 3px 10px rgb(15 133 84 / 20%);
+  color: #fff;
+}
+.app .page:has(.dashboard-summary-button) .dashboard-summary-button .card-label { color: #40584b; }
+.app .page:has(.dashboard-summary-button) .dashboard-summary-button .card-value { color: #183b2c; }
+.app .page:has(.laptop-unit-summary) .unit-summary-button .card-label { color: #40584b; }
+.app .page:has(.laptop-unit-summary) .unit-summary-button .card-value { color: #183b2c; }
+.app .page:has(.owner-dashboard) .owner-kpi,
+.app .page:has(.owner-dashboard) .owner-chart-panel,
+.app .page:has(.owner-dashboard) .owner-dashboard-quick,
+.app .page:has(.laptop-unit-summary) .unit-summary-button,
+.app .page:has(.dashboard-summary-button) .dashboard-summary-button,
+.app .page:has(.branch-stock-cards) .branch-stock-card { min-width: 0; }
+@media (max-width: 760px) {
+  .app .page:has(.owner-dashboard) .owner-dashboard-hero { padding: 19px 17px; border-radius: 16px !important; }
+  .app .page:has(.laptop-unit-summary) > .page-head,
+  .app .page:has(.dashboard-summary-button) > .page-head.dashboard-slogan { padding: 17px 15px; border-radius: 16px !important; }
+  .app .page:has(.owner-dashboard) .owner-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .app .page:has(.owner-dashboard) .owner-kpi,
+  .app .page:has(.owner-dashboard) .owner-chart-panel,
+  .app .page:has(.owner-dashboard) .owner-dashboard-quick,
+  .app .page:has(.dashboard-summary-button) .dashboard-summary-button,
+  .app .page:has(.laptop-unit-summary) .laptop-unit-summary .card,
+  .app .page:has(.branch-stock-cards) .branch-stock-card { border-radius: 14px !important; }
+}
+@media (max-width: 440px) {
+  .app .page:has(.owner-dashboard) .owner-kpi { padding: 13px 11px; }
+  .app .page:has(.owner-dashboard) .owner-kpi > i { top: 9px; right: 9px; width: 25px; height: 25px; }
+}
