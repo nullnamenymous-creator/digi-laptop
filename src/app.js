@@ -3303,13 +3303,17 @@ async function openSaleReturnModal(sale,line,trigger) {
       <div class="field"><label>Kondisi laptop yang dikembalikan</label><select name="disposition"><option value="available">Layak dijual kembali</option><option value="repair_needed">Perlu diperbaiki · kirim ke teknisi</option><option value="not_sellable">Tidak layak jual · karantina</option></select></div>
       <div class="field full" data-replacement-field hidden><label>Unit pengganti</label><select name="replacement_stock_item_id"><option value="">Pilih laptop pengganti</option>${options}</select><small data-exchange-difference class="field-hint"></small></div>
       <div class="field"><label>Metode refund / selisih uang</label><select name="payment_method" required>${methodOptions}</select></div>
-      <div class="field full"><label>Alasan retur / tukar</label><textarea name="reason" minlength="5" maxlength="1000" required placeholder="Contoh: unit mati setelah diterima, laptop tidak sesuai, atau kendala fungsi."></textarea></div>
+      <div class="field full"><label>Alasan retur / tukar</label><textarea name="reason" minlength="5" maxlength="700" required placeholder="Contoh: unit mati setelah diterima, laptop tidak sesuai, atau kendala fungsi."></textarea></div>
+      <div class="field full"><label>Catatan Admin untuk histori (opsional)</label><textarea name="admin_history_note" maxlength="250" placeholder="Catatan pemeriksaan atau tindak lanjut unit."></textarea></div>
       <label class="full"><input type="checkbox" name="physical_received" required /> Saya sudah menerima dan mencocokkan laptop yang dikembalikan dengan barcode nota.</label>
       <label class="full"><input type="checkbox" name="money_confirmed" required /> Nominal refund atau selisih tukar sudah dikonfirmasi dengan pembeli.</label></div>`,async form=>{
         const mode=String(form.get('mode')||'');
         const replacement=String(form.get('replacement_stock_item_id')||'');
         if(mode==='exchange'&&!replacement)throw new Error('Pilih unit pengganti untuk proses tukar.');
-        checkError(await supabase.rpc('process_sale_return',{_request_id:crypto.randomUUID(),_sale_item_id:line.id,_mode:mode,_disposition:String(form.get('disposition')||''),_reason:String(form.get('reason')||'').trim(),_replacement_stock_item_id:mode==='exchange'?replacement:null,_payment_method:String(form.get('payment_method')||'')}));
+        const reason=String(form.get('reason')||'').trim();
+        const adminNote=String(form.get('admin_history_note')||'').trim();
+        const fullReason=`Alasan: ${reason}${adminNote?`\nCatatan Admin: ${adminNote}`:''}`;
+        checkError(await supabase.rpc('process_sale_return',{_request_id:crypto.randomUUID(),_sale_item_id:line.id,_mode:mode,_disposition:String(form.get('disposition')||''),_reason:fullReason,_replacement_stock_item_id:mode==='exchange'?replacement:null,_payment_method:String(form.get('payment_method')||'')}));
         toast(mode==='refund'?'Retur tersimpan. Uang keluar dan stok barang sudah dicatat.':'Tukar barang tersimpan. Stok unit lama, unit pengganti, dan selisih uang tercatat.');
         await showPage(state.page);
       },'Konfirmasi retur / tukar');
@@ -4262,7 +4266,7 @@ async function reportsPage(page) {
 
   let salesQuery = supabase.from('sales').select('id,branch_id,receipt_number,customer_name,total,discount_amount,referral_source,referral_note,paid_amount,payment_method,created_at,branches(name),sale_commissions(mediator_name,amount,settlement_method),sale_items(quantity,unit_price,line_total,product_name,products(name,cost_price),stock_items(barcode,acquisition_cost,stock_repairs(status,labor_cost,stock_repair_parts(cost))))').gte('created_at', start.toISOString()).order('created_at', { ascending: false });
   let cashQuery = supabase.from('cash_transactions').select('id,branch_id,direction,category,amount,description,source_type,created_at,branches(name)').gte('created_at', start.toISOString()).order('created_at', { ascending: false });
-  let returnsQuery = supabase.from('sale_returns').select('id,branch_id,sale_id,sale_item_id,return_number,mode,disposition,reason,original_amount,original_cost,replacement_product_name,replacement_barcode,replacement_price,replacement_cost,created_at,branches(name),sales(receipt_number,referral_source,referral_note)').gte('created_at', start.toISOString()).order('created_at', { ascending: false });
+  let returnsQuery = supabase.from('sale_returns').select('id,branch_id,sale_id,sale_item_id,return_number,mode,disposition,reason,original_amount,original_cost,replacement_product_name,replacement_barcode,replacement_price,replacement_cost,created_at,branches(name),sales!inner(receipt_number,referral_source,referral_note,created_at),sale_items(product_name,stock_items(barcode))').gte('created_at', start.toISOString()).order('created_at', { ascending: false });
   let serviceQuery = supabase.from('service_tickets').select('id,branch_id,ticket_number,customer_name,final_cost,handed_over_at,branches(name),service_parts(cost)').eq('status','handed_over').gte('handed_over_at', start.toISOString()).order('handed_over_at', { ascending: false });
   if (canSelectBranches() && state.reportBranch && state.reportBranch !== 'all') {
     salesQuery = salesQuery.eq('branch_id', state.reportBranch); cashQuery = cashQuery.eq('branch_id', state.reportBranch); serviceQuery = serviceQuery.eq('branch_id', state.reportBranch); returnsQuery = returnsQuery.eq('branch_id', state.reportBranch);
@@ -4291,13 +4295,18 @@ async function reportsPage(page) {
     return { id:ticket.id, branch_id:ticket.branch_id, branch:ticket.branches?.name, date:ticket.handed_over_at, kind:'Servis selesai', label:ticket.ticket_number, value:Number(ticket.final_cost || 0), cost, profitImpact:Number(ticket.final_cost || 0)-cost, direction:'income' };
   });
   const returnRows = saleReturns.map((item) => {
-    const value = item.mode === 'refund' ? -Number(item.original_amount) : Number(item.replacement_price) - Number(item.original_amount);
-    const cost = item.disposition === 'not_sellable' ? Number(item.replacement_cost || 0) : Number(item.replacement_cost || 0) - Number(item.original_cost || 0);
+    const refund=item.mode==='refund';
+    const value = refund ? 0 : Number(item.replacement_price) - Number(item.original_amount);
+    const cost = item.disposition === 'not_sellable' ? Number(item.replacement_cost||0) : Number(item.replacement_cost || 0) - Number(item.original_cost || 0);
     const receipt = item.sales?.receipt_number || item.sale_id;
-    return { id:item.id, branch_id:item.branch_id, branch:item.branches?.name, date:item.created_at, kind:item.mode==='refund'?'Retur penjualan':'Tukar barang', label:`${item.return_number} · nota ${receipt}${item.mode==='exchange' ? ` · pengganti ${item.replacement_product_name} (${item.replacement_barcode})` : ''} · ${item.reason}`, value, cost, profitImpact:value-cost, direction:'adjustment', sale_id:item.sale_id, referralSource:item.sales?.referral_source, referralNote:item.sales?.referral_note };
+    const actualReturnDate=new Date(item.created_at).toLocaleString('id-ID');
+    const unitName=item.sale_items?.product_name||'Laptop';
+    const unitBarcode=item.sale_items?.stock_items?.barcode||'barcode tidak tersedia';
+    const marginImpact=refund?Number(item.original_amount||0)-Number(item.original_cost||0):null;
+    return { id:item.id, branch_id:item.branch_id, branch:item.branches?.name, date:item.created_at, actualReturnDate:item.created_at, kind:refund?'Retur penjualan · koreksi laba':'Tukar barang', label:`${item.return_number} · ${unitName} · ${unitBarcode} · retur ${actualReturnDate} · nota ${receipt}${refund?` · dampak laba ${money(marginImpact)}`:` · pengganti ${item.replacement_product_name} (${item.replacement_barcode})`}${item.reason?` · ${item.reason}`:''}`, value:refund?0:value, cost:refund?0:cost, refundMargin:marginImpact, profitImpact:refund?-marginImpact:value-cost, direction:'adjustment', sale_id:item.sale_id, referralSource:item.sales?.referral_source, referralNote:item.sales?.referral_note };
   });
   const returnAdjustments = new Map();
-  for (const row of returnRows) returnAdjustments.set(row.sale_id, (returnAdjustments.get(row.sale_id) || 0) + row.value);
+  for (const row of returnRows) if (row.kind === 'Tukar barang') returnAdjustments.set(row.sale_id, (returnAdjustments.get(row.sale_id) || 0) + row.value);
   const referralSales = sales.map(sale => ({ ...sale, report_total:Number(sale.total) + (returnAdjustments.get(sale.id) || 0) }));
   const otherIncomeCategory = 'Pemasukan lain';
   const excludedPurchasePayments = new Set(['Pembayaran pembelian','Pembayaran hutang supplier','Pembelian laptop tunai','Pembelian sparepart internal']);
@@ -4305,9 +4314,10 @@ async function reportsPage(page) {
     const purchasePayment = entry.direction === 'expense' && (excludedPurchasePayments.has(entry.category) || ['stock_repair_external_part','stock_repair','stock_repair_labor'].includes(entry.source_type));
     const otherIncome = entry.direction === 'income' && entry.category === otherIncomeCategory;
     const commissionPayment = entry.source_type === 'sale_commission';
-    const returnPayment = entry.source_type === 'sale_return';
-    const operatingExpense = entry.direction === 'expense' && !purchasePayment && !commissionPayment && !returnPayment;
-    return { id:entry.id, branch_id:entry.branch_id, branch:entry.branches?.name, date:entry.created_at, kind:entry.category, label:entry.description || entry.category, value:Number(entry.amount), cost:0, profitImpact:otherIncome ? Number(entry.amount) : operatingExpense ? -Number(entry.amount) : 0, direction:entry.direction, purchasePayment, commissionPayment };
+    const saleReturnPayment = entry.source_type === 'sale_return' && entry.category === 'Retur penjualan';
+    const exchangePayment = entry.source_type === 'sale_return' && entry.category === 'Selisih tukar barang';
+    const operatingExpense = entry.direction === 'expense' && !purchasePayment && !commissionPayment && !exchangePayment && !saleReturnPayment;
+    return { id:entry.id, branch_id:entry.branch_id, branch:entry.branches?.name, date:entry.created_at, kind:entry.category, label:entry.description || entry.category, value:Number(entry.amount), cost:0, profitImpact:otherIncome ? Number(entry.amount) : operatingExpense ? -Number(entry.amount) : 0, direction:entry.direction, purchasePayment, commissionPayment, exchangePayment, saleReturnPayment };
   });
   const allRows = [...saleRows, ...returnRows, ...serviceRows, ...cashRows];
   const periodKey = (dateValue) => {
@@ -4326,10 +4336,11 @@ async function reportsPage(page) {
   for (const row of allRows) {
     const key = periodKey(row.date), bucket = buckets.get(key) || {key, sales:0, services:0, hpp:0, serviceCost:0, otherIncome:0, operatingExpense:0, cashIn:0, cashOut:0, count:0, rows:[]};
     if (row.kind === 'Penjualan produk') { bucket.sales += row.value; bucket.hpp += row.cost; bucket.operatingExpense += row.commissionAmount; }
-    else if (row.kind === 'Retur penjualan' || row.kind === 'Tukar barang') { bucket.sales += row.value; bucket.hpp += row.cost; }
+    else if (row.kind === 'Retur penjualan · koreksi laba') { bucket.operatingExpense += row.refundMargin; }
+    else if (row.kind === 'Tukar barang') { bucket.sales += row.value; bucket.hpp += row.cost; }
     else if (row.kind === 'Servis selesai') { bucket.services += row.value; bucket.serviceCost += row.cost; }
     else if (row.direction === 'income') { bucket.cashIn += row.value; if (row.kind === otherIncomeCategory) bucket.otherIncome += row.value; }
-    else { bucket.cashOut += row.value; if (!row.purchasePayment && !row.commissionPayment) bucket.operatingExpense += row.value; }
+    else { bucket.cashOut += row.value; if (!row.purchasePayment && !row.commissionPayment && !row.exchangePayment && !row.saleReturnPayment) bucket.operatingExpense += row.value; }
     bucket.count++; bucket.rows.push(row); buckets.set(key,bucket);
   }
   const sum = (key) => [...buckets.values()].reduce((total,bucket) => total + bucket[key],0);
@@ -4345,7 +4356,7 @@ async function reportsPage(page) {
     </section>` : ''}
     ${saleReferralSummary(referralSales, 'Referensi penjualan', rangeLabel + ' · omzet bersih setelah retur / tukar')}
     <div class="cards report-summary">
-      ${financeSummaryCard('sales', 'Omzet produk', money(salesTotal), `${sales.length} penjualan · ${saleReturns.length} retur / tukar`)}
+      ${financeSummaryCard('sales', 'Omzet produk', money(salesTotal), `${sales.length} penjualan · retur mengurangi laba pada bulan pengembalian`)}
       ${financeSummaryCard('service', 'Omzet servis', money(serviceTotal), 'Servis yang sudah diserahkan')}
       ${financeSummaryCard('hpp', 'HPP terjual', money(hppTotal), 'Modal barang dan sparepart servis')}
       ${financeSummaryCard('net', 'Laba operasional (estimasi)', money(netProfit), `Biaya operasional ${money(expenseTotal)}`)}
@@ -4358,7 +4369,7 @@ async function reportsPage(page) {
       ${financeSummaryCard('gross', 'Laba kotor', money(grossProfit), 'Sebelum biaya operasional')}
     </div>
     <details class="panel profit-note finance-profit-note"><summary>Perhitungan laba ${estimatedCostLines || missingCostLines ? '<span class="profit-warning">· Ada modal estimasi atau kosong</span>' : ''}</summary>
-      <span>Laba kotor = omzet produk + omzet servis − HPP. Laba operasional = laba kotor + pemasukan lain − biaya operasional (termasuk komisi mediator). Pembelian stok tunai memengaruhi arus kas, lalu masuk ke HPP saat barangnya terjual.</span>
+      <span>Laba kotor = omzet produk + omzet servis − HPP. Laba operasional = laba kotor + pemasukan lain − biaya operasional (termasuk komisi mediator). Refund pelanggan mengurangi laba pada bulan uang dikembalikan. HPP unit yang kembali ke stok dibalik pada bulan nota asal agar modal unit tidak dihitung dua kali saat dijual lagi.</span>
       ${estimatedCostLines || missingCostLines ? `<span class="profit-warning">${estimatedCostLines} baris memakai perkiraan modal katalog. ${missingCostLines} baris belum memiliki data modal.</span>` : '<span class="profit-ok">Seluruh barang terjual memiliki modal tercatat.</span>'}
     </details>
     <section class="panel table-panel"><div class="panel-head"><div><div class="panel-title">Rekap ${range==='daily'?'per hari':range==='weekly'?'per minggu':range==='monthly'?'per bulan':'per tahun'}</div><div class="panel-sub">Pilih periode untuk membuka transaksi, HPP, dan dampak labanya.</div></div></div><div class="table-wrap"><table><thead><tr><th>PERIODE</th><th>CATATAN</th><th>OMZET PRODUK</th><th>OMZET SERVIS</th><th>HPP</th><th>BIAYA OPERASIONAL</th><th>LABA OPERASIONAL</th><th>DETAIL</th></tr></thead><tbody>${[...buckets.values()].sort((a,b)=>b.key.localeCompare(a.key)).map(bucket=>`<tr><td class="product-name">${esc(bucket.key)}</td><td>${bucket.count}</td><td>${money(bucket.sales)}</td><td>${money(bucket.services)}</td><td>${money(bucket.hpp+bucket.serviceCost)}</td><td>${money(bucket.operatingExpense)}</td><td><b>${money(bucket.sales+bucket.services-bucket.hpp-bucket.serviceCost+bucket.otherIncome-bucket.operatingExpense)}</b></td><td><button class="small-btn" data-report-detail="${esc(bucket.key)}">Lihat detail</button></td></tr>`).join('')||'<tr><td colspan="8"><div class="empty">Belum ada transaksi pada periode ini.</div></td></tr>'}</tbody></table></div></section>`;
@@ -4478,7 +4489,7 @@ async function reportsPage(page) {
     sales: ['Omzet produk setelah retur / tukar', productRows, 'turnover', [['Omzet produk bersih', salesTotal]]],
     service: ['Omzet servis', serviceRows, 'turnover', [['Omzet servis', serviceTotal]]],
     hpp: ['HPP terjual', turnoverRows, 'cost', [['HPP produk', sum('hpp')], ['Biaya sparepart servis', sum('serviceCost')], ['Total HPP', hppTotal]]],
-    net: ['Laba operasional (estimasi)', [...turnoverRows, ...cashRows.filter((row) => row.profitImpact !== 0)], 'detail',
+    net: ['Laba operasional (estimasi)', [...turnoverRows, ...returnRows.filter(row => row.kind === 'Retur penjualan · koreksi laba'), ...cashRows.filter((row) => row.profitImpact !== 0)], 'detail',
       [['Laba kotor', grossProfit], ['Pemasukan lain', otherIncomeTotal], ['Biaya operasional', expenseTotal], ['Laba operasional', netProfit]]],
     in: ['Kas masuk', cashIn, 'cash', [['Total kas masuk', sum('cashIn')]]],
     out: ['Kas keluar', cashOut, 'cash', [['Total kas keluar', sum('cashOut')]]],
