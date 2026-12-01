@@ -223,7 +223,23 @@ const staffRoleLabel = (role) => staffRoleLabels[role] || 'Role belum dikenali';
 
 function showShell() {
   const permittedPages = Object.entries(pages).filter(([key]) => rolePages().includes(key));
-  const navHtml = permittedPages.map(([key, [, icon]]) => `<button class="nav-button${state.page === key ? ' active' : ''}" data-page="${key}"><span class="nav-icon">${icon}</span>${pageLabel(key)}</button>`).join('');
+  const ownerNavGroups = [
+    ['Ringkasan', '▦', ['dashboard']],
+    ['Operasional laptop', '⌁', ['receiving','quality','qc_new','qc_handover','qc_archive']],
+    ['Stok', '▧', ['inventory','parts_stock','transfers']],
+    ['Penjualan & layanan', '▣', ['orders','service','warranty','contacts']],
+    ['Keuangan & laporan', 'Rp', ['finance','reports']],
+    ['Pengaturan', '⚙', ['branches']],
+  ];
+  const navButton = ([key, [, icon]]) => `<button class="nav-button${state.page === key ? ' active' : ''}" data-page="${key}"><span class="nav-icon">${icon}</span>${pageLabel(key)}</button>`;
+  const navHtml = canManage()
+    ? ownerNavGroups.map(([label, icon, keys]) => {
+      const groupPages = permittedPages.filter(([key]) => keys.includes(key));
+      if (!groupPages.length) return '';
+      const expanded = groupPages.some(([key]) => key === state.page);
+      return `<details class="nav-group"${expanded ? ' open' : ''}><summary class="nav-group-toggle"><span class="nav-group-icon" aria-hidden="true">${icon}</span><span>${label}</span><span class="nav-group-chevron" aria-hidden="true">⌄</span></summary><div class="nav-group-items">${groupPages.map(navButton).join('')}</div></details>`;
+    }).join('')
+    : permittedPages.map(navButton).join('');
   const mobilePages = {
     operator: [['dashboard', 'Beranda'], ['cashier', 'Kasir'], ['inventory', 'Stok'], ['service', 'Servis'], ['contacts', 'Pelanggan']],
     technician: canStockQc() ? [['qc_parts', 'Sparepart'], ['qc_repair', 'Repair'], ['quality', 'Progres QC']] : [['service', 'Servis']],
@@ -526,6 +542,7 @@ async function showPage(name, { background = false } = {}) {
   if (name !== 'quality') document.querySelectorAll('[data-qc-view]').forEach((tab) => { tab.classList.remove('active'); tab.removeAttribute('aria-current'); });
   if (!root.querySelector('.app')) showShell();
   document.querySelectorAll('.nav-button[data-page]').forEach((button) => button.classList.toggle('active', button.dataset.page === name));
+  document.querySelector(`.nav-group-items .nav-button[data-page="${name}"]`)?.closest('.nav-group')?.setAttribute('open', '');
   root.querySelectorAll('.staff-bottom-nav [data-page]').forEach(button => {
     if (button.dataset.page === name) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
