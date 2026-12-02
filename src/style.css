@@ -2624,3 +2624,62 @@ body:has(.modal-backdrop, dialog[open], .prayer-panel:not([hidden])) .guardian-w
 @media (prefers-reduced-motion: reduce) {
   .storefront-card { transition: none; }
 }
+
+/* Each public hero slide gives its laptop footage a distinct, restrained showroom motion. */
+.storefront-media { perspective: 1100px; }
+.storefront-media img,
+.storefront-media video { will-change: transform; transform-origin: 50% 58%; }
+.storefront-media[data-slide-motion="0"] img,
+.storefront-media[data-slide-motion="0"] video { animation: showroom-laptop-float 8s ease-in-out infinite; }
+.storefront-media[data-slide-motion="1"] img,
+.storefront-media[data-slide-motion="1"] video { animation: showroom-laptop-drift 8s ease-in-out infinite alternate; }
+.storefront-media[data-slide-motion="2"] img,
+.storefront-media[data-slide-motion="2"] video { animation: showroom-laptop-showcase 8s ease-in-out infinite; }
+.storefront-media[data-slide-motion="1"]::before,
+.storefront-media[data-slide-motion="2"]::before {
+  position: absolute;
+  z-index: 1;
+  inset: -35% auto -35% -24%;
+  width: 28%;
+  background: linear-gradient(90deg, transparent, rgb(233 255 240 / 18%), transparent);
+  content: '';
+  pointer-events: none;
+  transform: translateX(-170%) skewX(-18deg);
+}
+.storefront-media[data-slide-motion="1"]::before { animation: showroom-screen-sheen 8s ease-in-out infinite; }
+.storefront-media[data-slide-motion="2"]::before {
+  inset: -15%;
+  width: auto;
+  background: radial-gradient(ellipse at 68% 44%, rgb(239 201 112 / 18%), transparent 54%);
+  transform: none;
+  animation: showroom-spotlight 8s ease-in-out infinite;
+}
+.storefront-hero[data-slides-paused="true"] .storefront-media img,
+.storefront-hero[data-slides-paused="true"] .storefront-media video,
+.storefront-hero[data-slides-paused="true"] .storefront-media::before { animation-play-state: paused; }
+@keyframes showroom-laptop-float {
+  0%, 100% { transform: translateY(5px) scale(1.035); }
+  50% { transform: translateY(-6px) scale(1.065); }
+}
+@keyframes showroom-laptop-drift {
+  from { transform: scale(1.075) translateX(-1.5%); }
+  to { transform: scale(1.075) translateX(1.5%); }
+}
+@keyframes showroom-laptop-showcase {
+  0%, 100% { transform: perspective(1100px) rotateY(-1.2deg) rotateZ(-.15deg) translateY(3px) scale(1.065); }
+  50% { transform: perspective(1100px) rotateY(1.2deg) rotateZ(.15deg) translateY(-3px) scale(1.08); }
+}
+@keyframes showroom-screen-sheen {
+  0%, 16% { opacity: 0; transform: translateX(-170%) skewX(-18deg); }
+  25% { opacity: .8; }
+  46%, 100% { opacity: 0; transform: translateX(520%) skewX(-18deg); }
+}
+@keyframes showroom-spotlight {
+  0%, 100% { opacity: .45; transform: scale(.96); }
+  50% { opacity: 1; transform: scale(1.05); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .storefront-media img,
+  .storefront-media video,
+  .storefront-media::before { animation: none !important; will-change: auto; }
+}

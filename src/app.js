@@ -5262,6 +5262,7 @@ function startStorefrontSlides(hero) {
   const show = (next) => {
     index = (next + slides.length) % slides.length;
     const [title, description, href, label] = slides[index];
+    hero.dataset.slideMotion = String(index);
     content.innerHTML = `<div class="storefront-slide-copy"><p>Digital Laptop Jombang</p><h1>${title}</h1><p>${description}</p><a href="${href}">${label}</a></div>`;
     position.textContent = `${index + 1} / ${slides.length}`;
     video.classList.remove('is-playing');
@@ -5269,6 +5270,7 @@ function startStorefrontSlides(hero) {
   };
   const schedule = () => {
     clearInterval(timer);
+    hero.dataset.slidesPaused = String(paused || motion.matches);
     toggle.textContent = paused ? 'Putar' : 'Jeda';
     toggle.disabled = motion.matches;
     syncVideo();
