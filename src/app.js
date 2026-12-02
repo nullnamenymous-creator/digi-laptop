@@ -3212,39 +3212,63 @@ const printerSetup = {
 };
 
 function mobilePrintHint(platform = printerPlatform()) {
-  if (platform === 'android') return 'Jika dialog cetak belum terbuka, di pratinjau Chrome pilih menu ⋮, Bagikan, lalu Cetak.';
-  if (platform === 'ios') return 'Jika dialog cetak belum terbuka, di pratinjau pilih Bagikan, lalu Cetak.';
+  if (platform === 'android') return 'Jika menu cetak tidak terbuka, gunakan menu browser ⋮ lalu pilih Cetak.';
+  if (platform === 'ios') return 'Jika menu cetak tidak terbuka, pilih Bagikan di browser lalu Cetak.';
   return '';
-}
-
-const printViewport = '<meta name="viewport" content="width=device-width, initial-scale=1">';
-const printControlsStyle = `.print-controls{margin:12px 0;padding:10px;background:#edf4ee;color:#173b2c}
-  .print-controls button{min-height:44px;padding:0 10px;border:1px solid #52705f;background:white;color:inherit;font:inherit;font-weight:bold}
-  .print-controls small{display:block;margin-top:6px}
-  @media print{.print-controls{display:none}}`;
-
-function printControls() {
-  const hint = mobilePrintHint();
-  return `<div class="print-controls"><button type="button" onclick="window.print()">Pilih printer / Cetak</button>
-    ${hint ? `<small>${hint}</small>` : ''}</div>`;
 }
 
 function printDocument(title, body, kind, documentStyles = '', size = printPreferences()[kind]) {
   const thermal = size === '58' || size === '80';
   const paper = thermal ? 'auto' : kind === 'report' ? `${size} landscape` : size;
-  const width = thermal ? `${Number(size) - 8}mm` : '100%';
-  const win = window.open('', '_blank', 'width=760,height=650');
-  if (!win) return toast('Izinkan pop-up untuk membuka pratinjau cetak.', true);
-  win.document.write(`<!doctype html><html lang="id"><head><meta charset="utf-8">${printViewport}<title>${esc(title)}</title><style>
-    @page{size:${paper};margin:${thermal ? 4 : 10}mm}
-    *{box-sizing:border-box}body{max-width:${width};margin:12px auto;padding:0 6px;color:#111;font:12px/1.4 Arial,sans-serif}
-    table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:4px;border-bottom:1px solid #ddd;overflow-wrap:anywhere}
-    thead{display:table-header-group}tr{break-inside:avoid}
+  const paperWidth = thermal ? `${Number(size) - 8}mm`
+    : size === 'A4' ? (kind === 'report' ? '277mm' : '190mm')
+      : size === 'A5' ? (kind === 'report' ? '190mm' : '128mm')
+        : kind === 'report' ? '259mm' : '196mm';
+  const root = document.createElement('div');
+  root.id = 'print-preview-root';
+  root.className = 'print-preview-root';
+  root.innerHTML = `<div class="print-preview-backdrop"><section class="print-preview-dialog" role="dialog" aria-modal="true" aria-labelledby="print-preview-title">
+    <header class="print-preview-toolbar"><div><h2 id="print-preview-title">Pratinjau cetak</h2><p>${esc(title)} · kertas ${esc(printFormats[kind]?.[size] || size)}</p></div>
+      <div class="print-preview-actions"><button type="button" class="btn primary" data-print-preview-now>Cetak sekarang</button><button type="button" class="btn" data-print-preview-close>Tutup</button></div>
+    </header><div class="print-preview-canvas"><div class="print-preview-paper">${body}</div></div>
+    ${mobilePrintHint() ? `<p class="print-preview-hint">${mobilePrintHint()}</p>` : ''}
+  </section></div>`;
+  document.querySelector('#print-preview-root')?.remove();
+  document.head.querySelector('#print-preview-style')?.remove();
+  const styles = document.createElement('style');
+  styles.id = 'print-preview-style';
+  styles.textContent = `@page{size:${paper};margin:${thermal ? 4 : 10}mm}
+    .print-preview-paper{width:${paperWidth};max-width:100%;margin:0 auto;padding:12px;color:#111;background:#fff;font:12px/1.4 Arial,sans-serif}
+    .print-preview-paper table{width:100%;border-collapse:collapse}.print-preview-paper th,.print-preview-paper td{text-align:left;padding:4px;border-bottom:1px solid #ddd;overflow-wrap:anywhere}
+    .print-preview-paper thead{display:table-header-group}.print-preview-paper tr{break-inside:avoid}
     ${documentStyles}
-    ${printControlsStyle}
-    @media print{button{display:none}body{margin:0 auto;padding:0}}
-  </style></head><body>${printControls()}${body}</body></html>`);
-  win.document.close();
+    @media print{html,body{width:100%!important;min-width:0!important;min-height:0!important;margin:0!important;padding:0!important;background:#fff!important}
+      body.print-preview-open{overflow:visible!important}body.print-preview-open #app{display:none!important}
+      body.print-preview-open #print-preview-root{position:static!important;display:block!important;overflow:visible!important;background:#fff!important}
+      body.print-preview-open .print-preview-backdrop{position:static!important;inset:auto!important;display:block!important;padding:0!important;background:#fff!important}
+      body.print-preview-open .print-preview-dialog{width:auto!important;max-width:none!important;height:auto!important;max-height:none!important;margin:0!important;padding:0!important;overflow:visible!important;border:0!important;box-shadow:none!important;background:#fff!important}
+      body.print-preview-open .print-preview-toolbar,body.print-preview-open .print-preview-hint{display:none!important}
+      body.print-preview-open .print-preview-canvas{max-height:none!important;padding:0!important;overflow:visible!important;background:#fff!important}
+      body.print-preview-open .print-preview-paper{width:${paperWidth}!important;max-width:none!important;margin:0 auto!important;padding:0!important;box-shadow:none!important;background:#fff!important}
+      body.print-preview-open .print-preview-paper button{display:none!important}}
+  `;
+  document.head.append(styles);
+  document.body.append(root);
+  document.body.classList.add('print-preview-open');
+  const close = () => {
+    root.remove();
+    styles.remove();
+    document.body.classList.remove('print-preview-open');
+    document.removeEventListener('keydown', onKeyDown);
+  };
+  const onKeyDown = event => { if (event.key === 'Escape') close(); };
+  root.querySelector('[data-print-preview-now]').addEventListener('click', () => window.print());
+  root.querySelector('[data-print-preview-close]').addEventListener('click', close);
+  root.querySelector('.print-preview-backdrop').addEventListener('click', event => {
+    if (event.target === event.currentTarget) close();
+  });
+  document.addEventListener('keydown', onKeyDown);
+  root.querySelector('[data-print-preview-close]').focus();
 }
 
 function printerSettings() {
