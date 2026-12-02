@@ -5233,47 +5233,32 @@ async function financePage(page) {
 
 function startStorefrontSlides(hero) {
   const slides = [
-    ['Temukan laptop pilihanmu.', 'Untuk kerja, kuliah, dan kebutuhan sehari-hari.', '#produk', 'Jelajahi produk'],
-    ['Cari laptop sesuai budget.', 'Bandingkan harga dan merek, lalu tanyakan pilihanmu langsung ke toko.', '#produk', 'Lihat katalog'],
-    ['Pantau servis laptopmu.', 'Cek progres dengan kode pelacakan dari bukti penerimaan.', '/lacak-servis', 'Lacak servis'],
+    ['Temukan laptop pilihanmu.', 'Untuk kerja, kuliah, dan kebutuhan sehari-hari.', '#produk', 'Jelajahi produk', '/storefront-slide-1.webp'],
+    ['Cari laptop sesuai budget.', 'Bandingkan harga dan merek, lalu tanyakan pilihanmu langsung ke toko.', '#produk', 'Lihat katalog', '/storefront-slide-3.webp'],
+    ['Pantau servis laptopmu.', 'Cek progres dengan kode pelacakan dari bukti penerimaan.', '/lacak-servis', 'Lacak servis', '/storefront-slide-2.webp'],
   ];
   const content = hero.querySelector('[data-slide-content]');
   const position = hero.querySelector('[data-slide-position]');
   const toggle = hero.querySelector('[data-slide-toggle]');
-  const video = hero.querySelector('video');
+  const media = hero.querySelector('.storefront-media');
+  const image = media.querySelector('img');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   let index = 0;
   let paused = motion.matches;
   let timer;
-  const syncVideo = () => {
-    if (paused || motion.matches || document.hidden || !hero.isConnected) {
-      video.pause();
-      return;
-    }
-    const source = `/showroom-${index}.mp4`;
-    if (video.getAttribute('src') !== source) {
-      video.classList.remove('is-playing');
-      video.src = source;
-    }
-    video.play().catch(() => {});
-  };
-  video.addEventListener('playing', () => video.classList.add('is-playing'));
-  video.addEventListener('error', () => video.classList.remove('is-playing'));
   const show = (next) => {
     index = (next + slides.length) % slides.length;
-    const [title, description, href, label] = slides[index];
-    hero.dataset.slideMotion = String(index);
+    const [title, description, href, label, imageSource] = slides[index];
+    media.dataset.slideMotion = String(index);
+    image.src = imageSource;
     content.innerHTML = `<div class="storefront-slide-copy"><p>Digital Laptop Jombang</p><h1>${title}</h1><p>${description}</p><a href="${href}">${label}</a></div>`;
     position.textContent = `${index + 1} / ${slides.length}`;
-    video.classList.remove('is-playing');
-    syncVideo();
   };
   const schedule = () => {
     clearInterval(timer);
     hero.dataset.slidesPaused = String(paused || motion.matches);
     toggle.textContent = paused ? 'Putar' : 'Jeda';
     toggle.disabled = motion.matches;
-    syncVideo();
     if (paused || motion.matches) return;
     timer = setInterval(() => {
       if (!document.hidden && !hero.matches(':hover, :focus-within')) show(index + 1);
@@ -5285,12 +5270,9 @@ function startStorefrontSlides(hero) {
   toggle.addEventListener('click', () => { paused = !paused; schedule(); });
   const onMotionChange = () => { paused = motion.matches; schedule(); };
   motion.addEventListener('change', onMotionChange);
-  document.addEventListener('visibilitychange', syncVideo);
   const cleanup = new MutationObserver(() => {
     if (hero.isConnected) return;
     clearInterval(timer);
-    video.pause();
-    document.removeEventListener('visibilitychange', syncVideo);
     motion.removeEventListener('change', onMotionChange);
     cleanup.disconnect();
   });
@@ -5360,8 +5342,7 @@ function customerPortal(tracking) {
         </div>
       </div>
       <div class="storefront-media" aria-hidden="true">
-        <img src="/login-laptops.webp" alt="" fetchpriority="high" />
-        <video muted playsinline loop preload="none"></video>
+        <img src="/storefront-slide-1.webp" alt="" fetchpriority="high" />
       </div>
     </section>`}
     <section class="storefront-content" id="customer-content"></section>

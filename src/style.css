@@ -2625,16 +2625,12 @@ body:has(.modal-backdrop, dialog[open], .prayer-panel:not([hidden])) .guardian-w
   .storefront-card { transition: none; }
 }
 
-/* Each public hero slide gives its laptop footage a distinct, restrained showroom motion. */
+/* Each public hero slide animates its own supplied illustration with a distinct showroom move. */
 .storefront-media { perspective: 1100px; }
-.storefront-media img,
-.storefront-media video { will-change: transform; transform-origin: 50% 58%; }
-.storefront-media[data-slide-motion="0"] img,
-.storefront-media[data-slide-motion="0"] video { animation: showroom-laptop-float 8s ease-in-out infinite; }
-.storefront-media[data-slide-motion="1"] img,
-.storefront-media[data-slide-motion="1"] video { animation: showroom-laptop-drift 8s ease-in-out infinite alternate; }
-.storefront-media[data-slide-motion="2"] img,
-.storefront-media[data-slide-motion="2"] video { animation: showroom-laptop-showcase 8s ease-in-out infinite; }
+.storefront-media img { will-change: transform; transform-origin: 50% 58%; }
+.storefront-media[data-slide-motion="0"] img { animation: showroom-laptop-float 6.5s ease-in-out infinite; }
+.storefront-media[data-slide-motion="1"] img { animation: showroom-laptop-drift 7s ease-in-out infinite alternate; }
+.storefront-media[data-slide-motion="2"] img { animation: showroom-laptop-showcase 7.5s ease-in-out infinite; }
 .storefront-media[data-slide-motion="1"]::before,
 .storefront-media[data-slide-motion="2"]::before {
   position: absolute;
@@ -2655,19 +2651,18 @@ body:has(.modal-backdrop, dialog[open], .prayer-panel:not([hidden])) .guardian-w
   animation: showroom-spotlight 8s ease-in-out infinite;
 }
 .storefront-hero[data-slides-paused="true"] .storefront-media img,
-.storefront-hero[data-slides-paused="true"] .storefront-media video,
 .storefront-hero[data-slides-paused="true"] .storefront-media::before { animation-play-state: paused; }
 @keyframes showroom-laptop-float {
-  0%, 100% { transform: translateY(5px) scale(1.035); }
-  50% { transform: translateY(-6px) scale(1.065); }
+  0%, 100% { transform: translate3d(-1.8%, 1%, 0) scale(1.08); }
+  50% { transform: translate3d(1.6%, -2.2%, 0) scale(1.16); }
 }
 @keyframes showroom-laptop-drift {
-  from { transform: scale(1.075) translateX(-1.5%); }
-  to { transform: scale(1.075) translateX(1.5%); }
+  from { transform: translate3d(-3.4%, 1.4%, 0) scale(1.13); }
+  to { transform: translate3d(3.4%, -1.4%, 0) scale(1.13); }
 }
 @keyframes showroom-laptop-showcase {
-  0%, 100% { transform: perspective(1100px) rotateY(-1.2deg) rotateZ(-.15deg) translateY(3px) scale(1.065); }
-  50% { transform: perspective(1100px) rotateY(1.2deg) rotateZ(.15deg) translateY(-3px) scale(1.08); }
+  0%, 100% { transform: perspective(1100px) rotateY(-2deg) rotateZ(-.35deg) translate3d(-1.5%, 1.5%, 0) scale(1.09); }
+  50% { transform: perspective(1100px) rotateY(2deg) rotateZ(.35deg) translate3d(1.5%, -1.5%, 0) scale(1.17); }
 }
 @keyframes showroom-screen-sheen {
   0%, 16% { opacity: 0; transform: translateX(-170%) skewX(-18deg); }
@@ -2680,6 +2675,5 @@ body:has(.modal-backdrop, dialog[open], .prayer-panel:not([hidden])) .guardian-w
 }
 @media (prefers-reduced-motion: reduce) {
   .storefront-media img,
-  .storefront-media video,
   .storefront-media::before { animation: none !important; will-change: auto; }
 }
