@@ -3454,7 +3454,8 @@ async function openSaleReceipt(id, trigger, saved = false) {
       <button class="btn" type="button" data-sale-share hidden>Bagikan PDF</button></div></div>
       ${note}`, null);
     host.querySelector('[data-sale-print]').addEventListener('click', () => {
-      printDocument(`Nota ${sale.receipt_number}`, note, 'receipt', saleNotePrintStyles, host.querySelector('#sale-note-format').value);
+      const size = host.querySelector('#sale-note-format').value;
+      printDocument(`Nota ${sale.receipt_number}`, note, 'receipt', saleNotePrintStyles(size), size);
     });
     host.querySelector('[data-sale-whatsapp]').addEventListener('click', async (event) => {
       const button = event.currentTarget;
@@ -3521,14 +3522,21 @@ async function openSaleReturnModal(sale,line,trigger) {
   finally{trigger.disabled=false;}
 }
 
-const saleNotePrintStyles = `
-  .sale-note-header,.sale-note-thanks,.sale-unit-barcode{text-align:center}
-  .sale-note-header h2,.sale-note-header p{margin:2px 0}
-  .sale-note-meta,.sale-note-line{padding:5px 0;border-top:1px dashed #666;break-inside:avoid;overflow-wrap:anywhere}
-  .sale-note-line-title{display:flex;justify-content:space-between;gap:6px}
-  .sale-note-line-title span{flex:none}.sale-note-line-detail{font-size:10px}
-  .sale-unit-barcode{break-inside:avoid}.sale-unit-barcode img{display:block;width:100%;max-width:70mm;height:auto;margin:5px auto;image-rendering:crisp-edges}
-`;
+function saleNotePrintStyles(size) {
+  const fontSize = size === '58' ? '11.5px' : '12px';
+  return `
+    .sale-note{color:#000;font-family:Arial,sans-serif;line-height:1.45}
+    .sale-note-header,.sale-note-thanks,.sale-unit-barcode{text-align:center}
+    .sale-note-header h2,.sale-note-header p{margin:2px 0}
+    .sale-note-meta,.sale-note-line{padding:5px 0;border-top:1px dashed #666;break-inside:avoid;overflow-wrap:anywhere}
+    .sale-note-meta{font-size:${fontSize};color:#000}
+    .sale-note-line-title{display:flex;justify-content:space-between;gap:6px}
+    .sale-note-line-title span{flex:none}
+    .sale-note-line-detail{font-size:${fontSize};font-weight:600;line-height:1.45;color:#000}
+    .sale-note-thanks{font-size:${fontSize};color:#000}
+    .sale-unit-barcode{break-inside:avoid}.sale-unit-barcode img{display:block;width:100%;max-width:70mm;height:auto;margin:5px auto;image-rendering:crisp-edges}
+  `;
+}
 
 let offlineSyncInProgress = false;
 
