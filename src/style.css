@@ -2686,3 +2686,27 @@ body:has(.modal-backdrop, dialog[open], .prayer-panel:not([hidden])) .guardian-w
   .storefront-media img,
   .storefront-media::before { animation: none !important; will-change: auto; }
 }
+
+/* Keep Admin/Owner stock intake stages easy to scan on desktop and phones. */
+.admin-workflow-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 8px;
+  border: 1px solid rgb(19 111 74 / 12%);
+  border-radius: 16px;
+  background: rgb(255 255 255 / 68%);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+.admin-workflow-tabs .small-btn {
+  flex: 1 1 140px;
+  min-height: 42px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+@media (max-width: 520px) {
+  .admin-workflow-tabs { gap: 6px; padding: 6px; border-radius: 14px; }
+  .admin-workflow-tabs .small-btn { flex-basis: 110px; min-height: 44px; padding-inline: 10px; }
+}

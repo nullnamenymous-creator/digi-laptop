@@ -8,7 +8,7 @@ import { verifyExistingMfa, setupGuardianMfa } from './guardian-mfa.js';
 import './style.css';
 
 const root = document.querySelector('#app');
-const state = { user: null, profile: null, organization: null, branches: [], branchId: '', financeBranch: 'all', page: 'dashboard', products: [], cart: [], realtimeChannel: null, refreshTimer: null, qcWizardBatch: '' };
+const state = { user: null, profile: null, organization: null, branches: [], branchId: '', financeBranch: 'all', page: 'dashboard', products: [], cart: [], realtimeChannel: null, refreshTimer: null, qcWizardBatch: '', qcWorkflowTab: 'qc_new' };
 const qcWizardStorageKey = () => `digi-qc-wizard-batch:${state.organization?.id || ''}:${state.profile?.id || ''}`;
 function setQcWizardBatch(batchId = '') {
   state.qcWizardBatch = batchId;
@@ -35,23 +35,23 @@ const canSelectBranches = () => canManage() || isCentralAdmin();
 const managedBranchStorageKey = (orgId) => `digi-selected-branch:${orgId}${isCentralAdmin() ? `:${state.profile.id}` : ''}`;
 const canManageOpeningStock = () => canManage() || (isCentralAdmin() && atCentral());
 const canIntake = () => atCentral() && (canManage() || isCentralAdmin());
-const canStockQc = () => atCentral() && ['owner','technician','central_admin'].includes(state.profile?.role);
+const canStockQc = () => atCentral() && ['owner','central_admin'].includes(state.profile?.role);
 const canAdminQc = () => atCentral() && (canManage() || isCentralAdmin());
 const canEditProducts = () => canManage() || isCentralAdmin();
 const readyStockLabel = () => atCentral() ? 'Siap didistribusikan' : 'Siap jual';
 const rolePages = () => {
   const role = state.profile?.role;
-  if (role === 'central_admin') return ['dashboard', 'orders', 'inventory', 'transfers', 'reports', 'return_reports', ...(atCentral() ? ['receiving', 'quality', 'qc_new', 'qc_handover', 'qc_archive', 'parts_stock'] : [])];
+  if (role === 'central_admin') return ['dashboard', 'orders', 'inventory', 'transfers', 'reports', 'return_reports', ...(atCentral() ? ['receiving', 'qc_workflow', 'parts_stock'] : [])];
   if (role === 'investor') return ['inventory','reports'];
-  if (role === 'technician') return canStockQc() ? ['inventory','qc_parts','qc_repair','quality','parts_stock','service'] : ['inventory','service'];
-  if (role === 'owner') return ['dashboard','orders','inventory','transfers','service','warranty','contacts','finance','reports','return_reports','branches', ...(atCentral() ? ['receiving','quality','qc_new','qc_handover','qc_archive','parts_stock'] : [])];
+  if (role === 'technician') return ['service'];
+  if (role === 'owner') return ['dashboard','orders','inventory','transfers','service','warranty','contacts','finance','reports','return_reports','branches', ...(atCentral() ? ['receiving','qc_workflow','parts_stock'] : [])];
   if (role === 'operator' && atCentral()) return ['dashboard','inventory','service','warranty','contacts','reports'];
   return ['dashboard','inventory','transfers', ...(role === 'operator' ? ['orders','cashier'] : []), 'service','warranty', ...(role === 'operator' ? ['contacts'] : []), 'reports', ...(atCentral() ? ['receiving'] : [])];
 };
 const canTechnician = () => state.profile?.role === 'technician';
 const statusText = { received: 'Diterima', diagnosing: 'Diagnosa', waiting_approval: 'Menunggu persetujuan', waiting_parts: 'Menunggu sparepart', repairing: 'Sedang dikerjakan', ready: 'Siap diambil', handed_over: 'Diserahkan', cancelled: 'Dibatalkan' };
-const stockStatusText = { awaiting_qc_handover: 'Lolos QC · menunggu terima fisik', reserved_online: 'Dipesan online', withdrawn: 'Dikeluarkan lewat koreksi', pending_qc: 'Menunggu QC', repair_needed: 'Perlu repair', repairing: 'Sedang repair', waiting_parts: 'Menunggu sparepart', available: 'Tersedia', not_sellable: 'Karantina / retur', scrap: 'Scrap / kanibal', sold: 'Terjual', used_for_service: 'Terpakai servis', transferred: 'Dipindahkan' };
-const pages = { orders: ['Pesanan online', '▣'], dashboard: ['Dashboard', '▦'], receiving: ['Penerimaan & barcode', '▤'], quality: ['QC & repair', '⌁'], qc_handover: ['Serah terima hasil QC', '▣'], qc_new: ['Terima Laptop Borongan', '▤'], qc_archive: ['Arsip uji coba', '▤'], qc_parts: ['Unit Baru Masuk', '▧'], qc_repair: ['Repair Fisik & Tambah Part', '⌁'], qc_scrap: ['Scrap / kanibal', '▣'], qc_dispatch: ['Serah terima ke Admin', '⇄'], parts_stock: ['Sparepart Pusat', '▧'], inventory: ['Produk & stok', '▧'], transfers: ['Mutasi stok', '⇄'], cashier: ['Kasir', '▣'], service: ['Servis pelanggan', '⌁'], warranty: ['Garansi', '◈'], contacts: ['Pelanggan & supplier', '♙'], finance: ['Keuangan', 'Rp'], reports: ['Laporan', '▥'], return_reports: ['Laporan Return', '↩'], branches: ['Pengaturan Aplikasi', '⌂'] };
+const stockStatusText = { awaiting_qc_handover: 'Menunggu cek akhir Admin Pusat', reserved_online: 'Dipesan online', withdrawn: 'Dikeluarkan lewat koreksi', pending_qc: 'Menunggu QC', repair_needed: 'Perlu repair', repairing: 'Sedang repair', waiting_parts: 'Menunggu sparepart', available: 'Tersedia', not_sellable: 'Karantina / retur', scrap: 'Scrap / kanibal', sold: 'Terjual', used_for_service: 'Terpakai servis', transferred: 'Dipindahkan' };
+const pages = { orders: ['Pesanan online', '▣'], dashboard: ['Dashboard', '▦'], receiving: ['Penerimaan & barcode', '▤'], qc_workflow: ['Proses laptop', '⌁'], qc_service: ['Perbaikan unit', '⌁'], quality: ['Riwayat pemeriksaan', '⌁'], qc_handover: ['Cek unit lama', '▣'], qc_new: ['Cek unit masuk', '▤'], qc_archive: ['Arsip uji coba', '▤'], qc_parts: ['Unit perlu part', '▧'], qc_repair: ['Perbaikan unit', '⌁'], qc_scrap: ['Scrap / kanibal', '▣'], qc_dispatch: ['Unit perlu cek akhir', '⇄'], parts_stock: ['Sparepart Pusat', '▧'], inventory: ['Produk & stok', '▧'], transfers: ['Mutasi stok', '⇄'], cashier: ['Kasir', '▣'], service: ['Servis pelanggan', '⌁'], warranty: ['Garansi', '◈'], contacts: ['Pelanggan & supplier', '♙'], finance: ['Keuangan', 'Rp'], reports: ['Laporan', '▥'], return_reports: ['Laporan Return', '↩'], branches: ['Pengaturan Aplikasi', '⌂'] };
 
 function toast(message, error = false) {
   const old = document.querySelector('.toast');
@@ -210,7 +210,7 @@ async function afterAuth({ preferCentral = false } = {}) {
   subscribeOperationalUpdates();showShell();await showPage(state.page);syncPendingOfflineSales();
 }
 
-const pageLabel = (key) => key === 'contacts' && !canManage() ? 'Pelanggan' : key === 'quality' ? 'Laporan QC Teknisi' : pages[key]?.[0] || 'Dashboard';
+const pageLabel = (key) => key === 'contacts' && !canManage() ? 'Pelanggan' : pages[key]?.[0] || 'Dashboard';
 
 const staffRoleLabels = {
   owner: 'Pemilik',
@@ -225,15 +225,22 @@ function showShell() {
   const permittedPages = Object.entries(pages).filter(([key]) => rolePages().includes(key));
   const ownerNavGroups = [
     ['Ringkasan', '▦', ['dashboard']],
-    ['Operasional laptop', '⌁', ['receiving','quality','qc_new','qc_handover','qc_archive']],
+    ['Laptop masuk', '⌁', ['receiving','qc_workflow']],
     ['Stok', '▧', ['inventory','parts_stock','transfers']],
     ['Penjualan & layanan', '▣', ['orders','service','warranty','contacts']],
     ['Keuangan & laporan', 'Rp', ['finance','reports','return_reports']],
     ['Pengaturan', '⚙', ['branches']],
   ];
+  const centralAdminNavGroups = [
+    ['Ringkasan', '▦', ['dashboard']],
+    ['Laptop masuk', '⌁', ['receiving','qc_workflow']],
+    ['Stok & distribusi', '▧', ['inventory','parts_stock','transfers']],
+    ['Penjualan & laporan', '▣', ['orders','reports','return_reports']],
+  ];
   const navButton = ([key, [, icon]]) => `<button class="nav-button${state.page === key ? ' active' : ''}" data-page="${key}"><span class="nav-icon">${icon}</span>${pageLabel(key)}</button>`;
+  const roleNavGroups = isCentralAdmin() ? centralAdminNavGroups : ownerNavGroups;
   const navHtml = canManage() || isCentralAdmin()
-    ? ownerNavGroups.map(([label, icon, keys]) => {
+    ? roleNavGroups.map(([label, icon, keys]) => {
       const groupPages = permittedPages.filter(([key]) => keys.includes(key));
       if (!groupPages.length) return '';
       const expanded = groupPages.some(([key]) => key === state.page);
@@ -335,7 +342,7 @@ function selectedBranchTheme() {
 }
 function updateConnection() { const label=document.querySelector('#connect-label');if(label)label.textContent=navigator.onLine?'Online':'Offline · antrean kasir tersimpan di perangkat'; }
 function refreshOwnerOverview() {
-  if (!canSelectBranches() || !['dashboard', 'service', 'reports', 'finance', 'qc_handover'].includes(state.page)) return;
+  if (!canSelectBranches() || !['dashboard', 'service', 'reports', 'finance', 'qc_workflow'].includes(state.page)) return;
   if (!navigator.onLine || document.hidden || !document.querySelector('#page')) return;
   if (document.querySelector('.modal-backdrop, .report-detail-panel') ||
       document.activeElement?.closest('#page input, #page select, #page textarea')) return;
@@ -365,7 +372,7 @@ async function subscribeOperationalUpdates() {
     if (request !== operationalSubscriptionRequest || state.realtimeChannel !== channel) return;
     clearTimeout(state.refreshTimer);
     state.refreshTimer = setTimeout(() => {
-      if (canSelectBranches() && ['dashboard', 'service', 'reports', 'finance', 'qc_handover'].includes(state.page)) refreshOwnerOverview();
+      if (canSelectBranches() && ['dashboard', 'service', 'reports', 'finance', 'qc_workflow'].includes(state.page)) refreshOwnerOverview();
       else if (state.page !== 'cashier' && document.querySelector('#page') && !document.querySelector('.modal-backdrop') && !document.activeElement?.closest('#page input, #page select, #page textarea')) showPage(state.page, { background: true });
     }, 350);
   };
@@ -536,7 +543,35 @@ function productPhotoModal(product) {
   bindProductPhotoPicker(host.querySelector('#active-modal'));
 }
 
+const adminLaptopWorkflowAliases = {
+  qc_new: 'qc_new', qc_parts: 'qc_service', qc_repair: 'qc_service', qc_service: 'qc_service',
+  qc_handover: 'qc_new', qc_dispatch: 'qc_new', quality: 'qc_new', qc_archive: 'qc_archive',
+};
+const adminLaptopWorkflowTabs = [
+  ['qc_new', 'Cek unit masuk'],
+  ['qc_service', 'Perbaikan unit'],
+  ['qc_archive', 'Arsip uji coba'],
+];
+
+async function adminLaptopWorkflowPage(page) {
+  const tab = adminLaptopWorkflowTabs.some(([key]) => key === state.qcWorkflowTab) ? state.qcWorkflowTab : 'qc_new';
+  state.qcWorkflowTab = tab;
+  if (tab === 'qc_new') await adminStockWorkflowPage(page, 'qc_new');
+  else if (tab === 'qc_service') await adminStockWorkflowPage(page, 'qc_service');
+  else await qcArchivePage(page);
+  if (!page.isConnected) return;
+  page.insertAdjacentHTML('afterbegin', `<nav class="admin-workflow-tabs" aria-label="Tahapan laptop">${adminLaptopWorkflowTabs.map(([key, label]) => `<button type="button" class="small-btn${tab === key ? ' primary' : ''}" data-admin-workflow-tab="${key}" aria-current="${tab === key ? 'page' : 'false'}">${label}</button>`).join('')}</nav>`);
+  page.querySelectorAll('[data-admin-workflow-tab]').forEach(button => button.addEventListener('click', () => {
+    state.qcWorkflowTab = button.dataset.adminWorkflowTab;
+    showPage('qc_workflow');
+  }));
+}
+
 async function showPage(name, { background = false } = {}) {
+  if (canAdminQc() && adminLaptopWorkflowAliases[name]) {
+    state.qcWorkflowTab = adminLaptopWorkflowAliases[name];
+    name = 'qc_workflow';
+  }
   if (!rolePages().includes(name)) name = rolePages()[0];
   state.page = name;
   if (name !== 'quality') document.querySelectorAll('[data-qc-view]').forEach((tab) => { tab.classList.remove('active'); tab.removeAttribute('aria-current'); });
@@ -570,10 +605,11 @@ async function showPage(name, { background = false } = {}) {
   try {
     if (name === 'dashboard') await dashboardPage(page);
     else if (name === 'receiving') await receivingPage(page);
+    else if (name === 'qc_workflow') await adminLaptopWorkflowPage(page);
     else if (name === 'quality') await qualityPage(page);
     else if (name === 'qc_handover') await qcHandoverPage(page);
     else if (name === 'qc_archive') await qcArchivePage(page);
-    else if (['qc_new','qc_parts','qc_repair','qc_scrap','qc_dispatch'].includes(name)) await technicianWorkflowPage(page, name);
+    else if (['qc_new','qc_parts','qc_repair','qc_scrap','qc_dispatch'].includes(name)) await adminStockWorkflowPage(page, name);
     else if (name === 'parts_stock') await partsStockPage(page);
     else if (name === 'inventory') await inventoryPage(page);
     else if (name === 'transfers') await transfersPage(page);
@@ -895,7 +931,7 @@ async function centralDashboardPage(page) {
   page.innerHTML = `${header('Operasional Cabang Pusat', 'Penerimaan, pemeriksaan, dan distribusi stok ke cabang penjualan.', '<button class="btn primary" data-open-transfer>Kirim ke cabang</button>')}
     <section class="panel"><form id="central-unit-finder" class="finder-controls"><input id="central-unit-search" type="search" placeholder="Cari unit dengan barcode / QR label" aria-label="Cari unit berdasarkan barcode" required /><button class="btn" type="submit">Cari unit</button></form></section>
     <section class="cards laptop-unit-summary">${cards.map(([label, count, action]) => `<button type="button" class="card unit-summary-button" data-central-page="${action}"><span class="card-label">${label}</span><span class="card-value">${count} <small>unit</small></span></button>`).join('')}</section>
-    <div class="notice">${quantity('awaiting_qc_handover')} unit lolos QC menunggu penerimaan fisik, belum termasuk stok siap distribusi. <button class="small-btn" type="button" data-open-handover>Buka serah terima QC</button></div>
+    <div class="notice">${quantity('awaiting_qc_handover')} unit dari alur lama masih menunggu cek akhir Admin Pusat, belum termasuk stok siap distribusi. <button class="small-btn" type="button" data-open-handover>Periksa unit</button></div>
     ${canManage() ? ownerReferralSection : ''}
     ${canSelectBranches() ? branchStockSection : ''}
     ${canManage() ? bestSellingSection : ''}
@@ -907,7 +943,7 @@ async function centralDashboardPage(page) {
   showOwnerReferrals(page.querySelector('[data-owner-referrals]'));
   showBestSellingProducts(page.querySelector('[data-best-selling]'));
   page.querySelector('[data-open-transfer]').addEventListener('click', transferModal);
-  page.querySelector('[data-open-handover]').addEventListener('click', () => showPage('qc_handover'));
+  page.querySelector('[data-open-handover]').addEventListener('click', () => showPage('qc_new'));
   page.querySelectorAll('[data-owner-finance-open]').forEach(button=>button.addEventListener('click',()=>{state.financeBranch=button.dataset.ownerFinanceOpen;state.financeView={name:'cash',direction:'all'};showPage('finance');}));
   page.querySelectorAll('[data-central-page]').forEach(button => button.addEventListener('click', () => showPage(button.dataset.centralPage)));
 }
@@ -1034,7 +1070,7 @@ function qcTrackingStatus(item) {
   return item.status;
 }
 const qcTrackingLabels = {
-  awaiting_qc_handover: 'Lolos QC · menunggu terima fisik Admin Pusat',
+  awaiting_qc_handover: 'Menunggu cek akhir Admin Pusat',
   pending_qc: 'Belum diperiksa', checking: 'Sedang diperiksa', pending_final_qc: 'Menunggu QC akhir',
   available: 'Lolos QC / tersedia', repair_needed: 'Perlu perbaikan', repairing: 'Sedang diperbaiki',
   waiting_parts: 'Menunggu sparepart', not_sellable: 'Karantina / retur', scrap: 'Rusak parah / scrap',
@@ -1080,13 +1116,13 @@ function bindQcUnitDetails(page) {
 }
 
 function completeQcRepairModal(repairId) {
-  openModal('Simpan dan loloskan ke Admin Pusat', 'Ongkos jasa dan sparepart dicatat saat teknisi menambahkan sparepart. Di sini cukup catat hasil akhir dan uji fungsi; Admin dapat melihat seluruh rincian modal di halaman serah terima.',
-    '<div class="form-grid"><div class="field full"><label>Jenis perbaikan yang dilakukan</label><select name="repair_category" required><option value="">Pilih tindakan</option><option>Penggantian / pemasangan sparepart</option><option>Perbaikan engsel</option><option>Perbaikan body / casing</option><option>Perbaikan speaker / audio</option><option>Perbaikan keyboard</option><option>Perbaikan layar</option><option>Perbaikan port / pengisian daya</option><option>Perbaikan motherboard</option><option>Perbaikan lain</option></select></div><div class="field full"><label>Hasil pengerjaan dan uji fungsi</label><textarea name="resolution" required minlength="5" maxlength="1800"></textarea></div><label class="full"><input type="checkbox" name="final_check" required /> Saya telah menguji fungsi akhir dan memastikan unit normal.</label></div>', async form => {
+  openModal('Selesaikan perbaikan & masukkan ke stok', 'Admin Pusat memastikan perbaikan dan uji fungsi akhir. Unit yang lolos langsung masuk stok siap jual atau siap mutasi.',
+    '<div class="form-grid"><div class="field full"><label>Jenis perbaikan yang dilakukan</label><select name="repair_category" required><option value="">Pilih tindakan</option><option>Penggantian / pemasangan sparepart</option><option>Perbaikan engsel</option><option>Perbaikan body / casing</option><option>Perbaikan speaker / audio</option><option>Perbaikan keyboard</option><option>Perbaikan layar</option><option>Perbaikan port / pengisian daya</option><option>Perbaikan motherboard</option><option>Perbaikan lain</option></select></div><div class="field full"><label>Hasil pengerjaan dan uji fungsi</label><textarea name="resolution" required minlength="5" maxlength="1800"></textarea></div><div class="field"><label>Ongkos jasa tambahan (Rp)</label><input name="labor" type="number" min="0" max="1000000000" value="0" required /><small>Isi hanya biaya jasa yang belum dicatat saat menambahkan part.</small></div><label class="full"><input type="checkbox" name="final_check" required /> Saya sudah menguji fungsi akhir dan memastikan unit normal.</label></div>', async form => {
       const category = String(form.get('repair_category') || '').trim();
-      const resolution = `[Tindakan teknisi: ${category}] ${String(form.get('resolution') || '').trim()}`;
-      checkError(await supabase.rpc('complete_qc_repair', {_repair_id: repairId,_resolution: resolution,_labor_cost: 0,_final_check: form.get('final_check') === 'on'}));
-      toast('Pengerjaan dan uji akhir tersimpan. Unit masuk antrean QC akhir Admin Pusat.'); await showPage('quality');
-    }, 'Simpan & loloskan ke Admin');
+      const resolution = `[Tindakan Admin Pusat: ${category}] ${String(form.get('resolution') || '').trim()}`;
+      checkError(await supabase.rpc('complete_qc_repair', {_repair_id: repairId,_resolution: resolution,_labor_cost: Number(form.get('labor')),_final_check: form.get('final_check') === 'on'}));
+      toast('Perbaikan dan uji akhir tersimpan. Laptop borongan masuk stok siap jual / mutasi.'); await showPage('qc_service');
+    }, 'Simpan hasil & masukkan ke stok');
 }
 
 function scrapQcUnitModal(id) {
@@ -1097,8 +1133,8 @@ function scrapQcUnitModal(id) {
     }, 'Simpan sebagai scrap');
 }
 
-async function technicianWorkflowPage(page, stage) {
-  if (stage === 'qc_new' ? !canAdminQc() : !canTechnician() || !canStockQc()) throw new Error(stage === 'qc_new' ? 'QC laptop borongan hanya untuk Admin Pusat dan Pemilik.' : 'Halaman pekerjaan hanya untuk Teknisi Pusat.');
+async function adminStockWorkflowPage(page, stage) {
+  if (!canAdminQc()) throw new Error('Penerimaan, pemeriksaan, dan repair stok hanya untuk Admin Pusat dan Pemilik di Cabang Pusat.');
   if (stage === 'qc_new') state.qcWizardBatch = localStorage.getItem(qcWizardStorageKey()) || '';
   const branchId = state.branchId;
   const [units, jobs] = await Promise.all([
@@ -1106,30 +1142,31 @@ async function technicianWorkflowPage(page, stage) {
     fetchAllRows(supabase.from('stock_repairs').select('id,stock_item_id,issue,status,resolution,labor_cost,updated_at,stock_repair_parts(id,product_name,quantity,cost,external_supplier,paid_at,labor_recorded_at)').eq('branch_id',branchId).order('updated_at',{ascending:false})),
   ]);
   if (!page.isConnected || state.branchId !== branchId) return;
-  const stages = {qc_new:['Terima Laptop Borongan',['pending_qc']],qc_parts:['Unit Baru Masuk',['waiting_parts','repair_needed','repairing']],qc_repair:['Repair Fisik & Tambah Part',['repairing']],qc_scrap:['Scrap / kanibal',['scrap','not_sellable']],qc_dispatch:['Serah terima ke Admin Pusat',['awaiting_qc_handover']]};
+  const stages = {qc_new:['Periksa laptop masuk',['pending_qc','awaiting_qc_handover']],qc_parts:['Unit perlu part',['waiting_parts','repair_needed','repairing']],qc_repair:['Perbaikan unit',['repairing']],qc_service:['Perbaikan unit',['waiting_parts','repair_needed','repairing']],qc_scrap:['Scrap / kanibal',['scrap','not_sellable']],qc_dispatch:['Unit perlu cek akhir',['awaiting_qc_handover']]};
   const [title,statuses] = stages[stage];
   const hasRepairInput = unit => jobs.filter(job=>job.stock_item_id===unit.id).some(job=>(job.stock_repair_parts||[]).some(part=>Boolean(part.labor_recorded_at) || Number(part.labor_cost||0)>0 || Number(job.labor_cost||0)>0));
   const wizardUnits = stage==='qc_new' && state.qcWizardBatch ? units.filter(unit=>unit.intake_batch_id===state.qcWizardBatch && !unit.test_archived_at) : [];
   const wizardCounts = wizardUnits.reduce((counts,unit)=>{counts[unit.status]=(counts[unit.status]||0)+1;return counts;},{});
   const wizardWaitingAdmin = (wizardCounts.awaiting_qc_handover||0)+(wizardUnits.filter(unit=>unit.status==='pending_qc'&&unit.qc_stage==='final').length);
   const wizardFinalQc = wizardUnits.filter(unit=>unit.status==='pending_qc'&&unit.qc_stage==='final').length;
-  const wizardWaitingTech = (wizardCounts.waiting_parts||0)+(wizardCounts.repair_needed||0)+(wizardCounts.repairing||0);
+  const wizardWaitingService = (wizardCounts.waiting_parts||0)+(wizardCounts.repair_needed||0)+(wizardCounts.repairing||0);
   const wizardWaitingQc = wizardUnits.filter(unit=>unit.status==='pending_qc'&&unit.qc_stage!=='final').length;
   const wizardReady = wizardCounts.available||0;
-  const wizardComplete = wizardUnits.length>0 && wizardWaitingQc===0 && wizardWaitingTech===0 && wizardWaitingAdmin===0;
+  const wizardComplete = wizardUnits.length>0 && wizardWaitingQc===0 && wizardWaitingService===0 && wizardWaitingAdmin===0;
   const rows = units.filter(unit => String(unit.products?.category || '').toLowerCase()==='laptop' && statuses.includes(unit.status) && !unit.test_archived_at && (stage==='qc_new'&&state.qcWizardBatch ? unit.intake_batch_id===state.qcWizardBatch : true) && (stage==='qc_parts' ? !hasRepairInput(unit) : stage==='qc_repair' ? hasRepairInput(unit) : true));
   const jobFor = unit => jobs.find(job => job.stock_item_id===unit.id && ['repair_needed','repairing','waiting_parts','pending_final_qc'].includes(job.status));
   const messages = {
-    qc_new:'Admin Pusat memindai tiap barcode laptop borongan, mencatat model, spesifikasi, kondisi, dan modal per unit. Unit lolos langsung masuk stok siap jual/mutasi; unit bermasalah diteruskan ke antrean teknisi.',
-    qc_parts:'Unit dari Admin yang belum memiliki catatan part dan ongkos jasa. Catat sparepart dari Pusat atau pembelian luar beserta jasanya; unit baru pindah ke Repair Fisik & Tambah Part setelah catatan tersimpan.',
-    qc_repair:'Daftar ini hanya berisi unit yang sudah memiliki catatan part dan ongkos jasa. Selesaikan perbaikan dan uji fungsi, lalu kirim ke Admin Pusat.',
+    qc_new:'Periksa setiap barcode, pilih model laptop, catat kondisi dan modal beli. Unit normal langsung masuk stok siap jual/mutasi; unit bermasalah lanjut ke Perbaikan unit.',
+    qc_parts:'Unit yang memerlukan sparepart atau tindakan perbaikan. Admin Pusat mencatat part dan biaya di sini, lalu menyelesaikan pekerjaannya.',
+    qc_repair:'Selesaikan perbaikan dan uji fungsi akhir. Unit yang lolos langsung masuk stok siap jual atau siap mutasi.',
+    qc_service:'Admin Pusat menangani semua unit bermasalah di sini. Catat part dan biaya jasa, kerjakan perbaikan, lalu masukkan unit yang lolos uji fungsi ke stok.',
     qc_scrap:'Unit ini tidak dapat dijual atau dimutasi. Riwayat dan modal dipertahankan. Pembongkaran part menjadi stok baru belum dilakukan otomatis.',
-    qc_dispatch:'Hasil teknisi sudah selesai. Admin Pusat atau Pemilik harus memindai barcode dan menerima fisik sebelum unit menjadi stok siap distribusi.',
+    qc_dispatch:'Unit dari alur sebelumnya masih menunggu keputusan Admin. Periksa unit dan barcode sebelum memasukkannya ke stok.',
   };
-  page.innerHTML = `${header(title,messages[stage],stage==='qc_parts' || stage==='qc_repair' ? '<button type="button" class="btn" id="tech-parts-stock">Lihat stok sparepart Pusat</button>' : '')}
-    ${stage==='qc_new'&&state.qcWizardBatch ? `<section class="notice" style="margin:0 0 14px"><b>Wizard penerimaan ${esc(state.qcWizardBatch.slice(0,8).toUpperCase())}</b><div class="field-hint">Admin QC: ${wizardWaitingQc} · Teknisi: ${wizardWaitingTech} · Menunggu Admin akhir: ${wizardWaitingAdmin} · Siap jual/mutasi: ${wizardReady}</div><div class="field-hint">${wizardComplete?'Semua unit pada batch ini sudah selesai diproses.':'Lanjutkan tindakan pada unit di bawah. Unit bermasalah menunggu teknisi; setelah teknisi mengirim kembali, Admin memeriksa dan menerima unit.'}</div><div class="actions-cell" style="margin-top:8px">${wizardFinalQc?'<button type="button" class="small-btn" data-wizard-final-qc>Periksa QC akhir</button>':''}${wizardCounts.awaiting_qc_handover?'<button type="button" class="small-btn" data-wizard-handover>Terima hasil QC</button>':''}<button type="button" class="small-btn" data-wizard-close>Selesai panduan</button></div></section>` : ''}
+  page.innerHTML = `${header(title,messages[stage],['qc_parts','qc_repair','qc_service'].includes(stage) ? '<button type="button" class="btn" id="tech-parts-stock">Lihat stok sparepart Pusat</button>' : '')}
+    ${stage==='qc_new'&&state.qcWizardBatch ? `<section class="notice" style="margin:0 0 14px"><b>Alur penerimaan ${esc(state.qcWizardBatch.slice(0,8).toUpperCase())}</b><div class="field-hint">Perlu dicek: ${wizardWaitingQc} · Perlu perbaikan: ${wizardWaitingService} · Perlu cek akhir: ${wizardWaitingAdmin} · Siap jual/mutasi: ${wizardReady}</div><div class="field-hint">${wizardComplete?'Semua unit pada batch ini sudah selesai diproses.':'Admin Pusat memeriksa setiap unit, mengerjakan perbaikan bila diperlukan, lalu menentukan unit yang masuk stok.'}</div><div class="actions-cell" style="margin-top:8px">${wizardFinalQc?'<button type="button" class="small-btn" data-wizard-final-qc>Periksa unit tersisa</button>':''}${wizardCounts.awaiting_qc_handover?'<button type="button" class="small-btn" data-wizard-handover>Periksa unit dari alur lama</button>':''}<button type="button" class="small-btn" data-wizard-close>Tutup ringkasan</button></div></section>` : ''}
     <div class="cards"><article class="card"><div class="card-label">Unit pada tahap ini</div><div class="card-value" data-tech-stage-count>${rows.length}</div><div class="card-sub">${esc(branchName(branchId))}</div></article></div>
-    ${['qc_new','qc_parts','qc_repair'].includes(stage) ? activityDateFilterMarkup() : ''}
+    ${['qc_new','qc_parts','qc_repair','qc_service'].includes(stage) ? activityDateFilterMarkup() : ''}
     <section class="panel table-panel"><div class="panel-head"><div class="panel-title">Daftar unit</div><input type="search" class="search" id="tech-unit-search" placeholder="Kode penerimaan, barcode, serial, atau produk" /></div>
     <div class="table-wrap"><table><thead><tr><th>BARCODE / DETAIL</th><th>STATUS / CATATAN</th><th>MODAL UNIT</th><th>AKSI</th></tr></thead><tbody>
     ${rows.map(unit => {
@@ -1137,22 +1174,35 @@ async function technicianWorkflowPage(page, stage) {
       const receivedDate = unit.created_at ? new Date(unit.created_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : 'Tanggal tidak tersedia';
       const activityDate = stage==='qc_new' ? unit.created_at : job?.updated_at || unit.created_at;
       const intakeDetails = stage === 'qc_new' ? `<div class="field-hint">Supplier: ${esc(unit.supplier || 'Tidak tercatat')}</div><div class="field-hint">Diterima: ${esc(receivedDate)}</div>` : '';
-      const actions = stage==='qc_new' ? `<button type="button" class="small-btn" data-tech-check="${unit.id}">Input data QC</button><button type="button" class="small-btn danger" data-archive-test="${unit.id}">Arsip uji coba</button>`
-        : ['qc_parts','qc_repair'].includes(stage) && job ? stage==='qc_repair' ? `<button type="button" class="small-btn primary" data-tech-finish="${job.id}">Simpan & loloskan ke Admin</button>` : `<button type="button" class="small-btn" data-tech-part="${job.id}">Ambil sparepart Pusat</button><button type="button" class="small-btn" data-tech-external="${job.id}">Beli dari luar</button><button type="button" class="small-btn danger" data-tech-scrap="${unit.id}">Scrap / kanibal</button>`
-        : ['qc_parts','qc_repair'].includes(stage) ? 'Pekerjaan repair tidak ditemukan. Hubungi Pemilik untuk memeriksa riwayat unit.' : stage==='qc_dispatch' ? 'Menunggu scan penerimaan fisik admin' : 'Tidak dapat dijual';
+      const serviceActions = job ? `<button type="button" class="small-btn" data-tech-part="${job.id}">＋ Part dari stok toko</button><button type="button" class="small-btn" data-tech-external="${job.id}">Part dari luar</button>${unit.status==='repair_needed' ? `<button type="button" class="small-btn" data-tech-start="${job.id}">Mulai perbaikan</button>` : ''}${unit.status==='repairing' ? `<button type="button" class="small-btn primary" data-tech-finish="${job.id}">Selesaikan & loloskan ke stok</button>` : ''}<button type="button" class="small-btn danger" data-tech-scrap="${unit.id}">Scrap / kanibal</button>` : 'Pekerjaan repair tidak ditemukan. Buka detail unit untuk memeriksa riwayat.';
+      const actions = stage==='qc_new' && unit.status==='awaiting_qc_handover' ? `<button type="button" class="small-btn primary" data-legacy-qc-accept="${unit.id}">Cek akhir & masukkan stok</button><button type="button" class="small-btn danger" data-archive-test="${unit.id}">Arsip uji coba</button>`
+        : stage==='qc_new' ? `<button type="button" class="small-btn" data-tech-check="${unit.id}">Periksa & catat unit</button><button type="button" class="small-btn danger" data-archive-test="${unit.id}">Arsip uji coba</button>`
+        : stage==='qc_service' ? serviceActions
+        : ['qc_parts','qc_repair'].includes(stage) && job ? stage==='qc_repair' ? `<button type="button" class="small-btn primary" data-tech-finish="${job.id}">Selesaikan & loloskan ke stok</button>` : `<button type="button" class="small-btn" data-tech-part="${job.id}">＋ Part dari stok toko</button><button type="button" class="small-btn" data-tech-external="${job.id}">Part dari luar</button><button type="button" class="small-btn danger" data-tech-scrap="${unit.id}">Scrap / kanibal</button>`
+        : ['qc_parts','qc_repair'].includes(stage) ? 'Pekerjaan repair tidak ditemukan. Buka detail unit untuk memeriksa riwayat.' : stage==='qc_dispatch' ? 'Menunggu scan penerimaan fisik Admin Pusat' : 'Tidak dapat dijual';
       return `<tr data-tech-date="${esc(activityDate)}" data-tech-search="${esc([unit.barcode,unit.intake_batch_id,unit.serial_number,unit.supplier,unit.products?.name,unit.products?.sku].join(' ').toLowerCase())}"><td><button type="button" class="link-button" data-qc-unit-detail="${unit.id}">${esc(unit.barcode)} Â· Detail</button><div>${esc(unit.products?.name || 'Laptop')}</div><small>Penerimaan ${esc(unit.intake_batch_id?.slice(0,8).toUpperCase() || '-')} Â· ${esc(unit.serial_number || 'Tanpa serial')}</small>${intakeDetails}</td>
       <td><span class="pill">${esc(qcTrackingLabels[qcTrackingStatus(unit)] || unit.status)}</span><div>${esc(job?.issue || unit.qc_notes || '-')}</div>${parts.map(part=>`<div class="field-hint">${esc(part.product_name)} Ã— ${Number(part.quantity)} Â· ${money(part.cost)}</div>`).join('')}</td><td>${money(Number(unit.acquisition_cost || 0)+cost)}<div class="field-hint">Beli ${money(unit.acquisition_cost)} Â· part/jasa ${money(cost)}</div></td><td><div class="actions-cell">${actions}</div></td></tr>`;
     }).join('')}<tr data-tech-empty><td colspan="4">Tidak ada unit pada pencarian ini.</td></tr></tbody></table></div></section>`;
   const search=page.querySelector('#tech-unit-search'), body=page.querySelector('tbody'), tableRows=[...body.querySelectorAll('[data-tech-search]')];
   let dateMatches=value=>activityDateMatches('today',value);
-  const render=()=>{const matches=row=>(!['qc_new','qc_parts','qc_repair'].includes(stage)||dateMatches(row.dataset.techDate)) && row.dataset.techSearch.includes(search.value.trim().toLowerCase());filterPagedRows(body,tableRows,matches,body.querySelector('[data-tech-empty]'));const count=page.querySelector('[data-tech-stage-count]');if(count)count.textContent=tableRows.filter(matches).length;};
-  if(['qc_new','qc_parts','qc_repair'].includes(stage))bindActivityDateFilter(page,predicate=>{dateMatches=predicate;render();});
+  const render=()=>{const matches=row=>(!['qc_new','qc_parts','qc_repair','qc_service'].includes(stage)||dateMatches(row.dataset.techDate)) && row.dataset.techSearch.includes(search.value.trim().toLowerCase());filterPagedRows(body,tableRows,matches,body.querySelector('[data-tech-empty]'));const count=page.querySelector('[data-tech-stage-count]');if(count)count.textContent=tableRows.filter(matches).length;};
+  if(['qc_new','qc_parts','qc_repair','qc_service'].includes(stage))bindActivityDateFilter(page,predicate=>{dateMatches=predicate;render();});
   search.addEventListener('input',render); render(); bindQcUnitDetails(page);
   page.querySelector('#tech-parts-stock')?.addEventListener('click',()=>showPage('parts_stock'));
   page.querySelector('[data-wizard-final-qc]')?.addEventListener('click',()=>showPage('quality'));
-  page.querySelector('[data-wizard-handover]')?.addEventListener('click',()=>showPage('qc_handover'));
+  page.querySelector('[data-wizard-handover]')?.addEventListener('click',()=>showPage('qc_new'));
   page.querySelector('[data-wizard-close]')?.addEventListener('click',()=>{setQcWizardBatch('');showPage('qc_new');});
   page.querySelectorAll('[data-tech-check]').forEach(button=>button.addEventListener('click',()=>beginStockQc(rows.find(unit=>unit.id===button.dataset.techCheck))));
+  page.querySelectorAll('[data-legacy-qc-accept]').forEach(button=>button.addEventListener('click',()=>{
+    const unit=rows.find(item=>item.id===button.dataset.legacyQcAccept);
+    if(!unit)return;
+    const cost=jobs.filter(job=>job.stock_item_id===unit.id).reduce((sum,job)=>sum+Number(job.labor_cost||0)+(job.stock_repair_parts||[]).reduce((partSum,part)=>partSum+Number(part.cost||0),0),0);
+    openModal('Cek akhir & masukkan stok', 'Unit ini berasal dari alur lama dan masih menunggu keputusan Admin Pusat. Pastikan laptop fisik dan barcode sesuai sebelum diloloskan.', `<div class="notice"><b>${esc(unit.barcode)}</b><p>${esc(unit.products?.name||'Laptop')}</p><p>Supplier: ${esc(unit.supplier||'Tidak tercatat')} · Modal beli ${money(unit.acquisition_cost)} · Part/jasa ${money(cost)}</p><p>Catatan pemeriksaan: ${esc(unit.qc_notes||'—')}</p></div><div class="field"><label>Catatan Admin (opsional)</label><textarea name="note" maxlength="1000"></textarea></div><label><input type="checkbox" name="confirmed" required /> Saya sudah memeriksa laptop dan meloloskannya ke stok siap jual / mutasi.</label>`, async form=>{
+      checkError(await supabase.rpc('accept_qc_handover',{_barcode:unit.barcode,_confirmed:form.get('confirmed')==='on',_note:String(form.get('note')||'')}));
+      toast('Pemeriksaan akhir tersimpan. Unit masuk stok siap jual / mutasi.');
+      await showPage('qc_new');
+    },'Loloskan ke stok');
+  }));
   page.querySelectorAll('[data-archive-test]').forEach(button=>button.addEventListener('click',()=>archiveTestLaptopModal(rows.find(unit=>unit.id===button.dataset.archiveTest))));
   page.querySelectorAll('[data-tech-part]').forEach(button=>button.addEventListener('click',()=>repairPartModal(button.dataset.techPart,stage)));
   page.querySelectorAll('[data-tech-external]').forEach(button=>button.addEventListener('click',()=>externalRepairPartModal(button.dataset.techExternal,stage)));
@@ -1169,7 +1219,7 @@ async function technicianWorkflowPage(page, stage) {
 }
 
 async function partsStockPage(page) {
-  if (!atCentral() || !(canManage() || isCentralAdmin() || canTechnician())) throw new Error('Stok sparepart ini hanya untuk petugas Cabang Pusat.');
+  if (!atCentral() || !(canManage() || isCentralAdmin())) throw new Error('Stok sparepart hanya untuk Pemilik/Admin Pusat di Cabang Pusat.');
   const branchId=state.branchId;
   const stock=await fetchAllRows(supabase.from('stock_items').select('id,product_id,barcode,quantity,acquisition_cost,products(name,sku,category)').eq('branch_id',branchId).eq('status','available').gt('quantity',0).order('created_at'));
   if(!page.isConnected || state.branchId!==branchId)return;
@@ -1316,7 +1366,7 @@ async function qcArchivePage(page) {
   const branchId=state.branchId;
   const units=await fetchAllRows(supabase.from('qc_test_archive_log').select('*').eq('branch_id',branchId).order('archived_at',{ascending:false}));
   if(!page.isConnected || state.branchId!==branchId)return;
-  page.innerHTML=`${header('Arsip uji coba','Unit yang diarsipkan keluar dari antrean dan stok aktif. Riwayat pembelian, sparepart, QC, dan serah terima tetap tersimpan.', '<button type="button" class="btn" id="archive-back-quality">Kembali ke Laporan QC Teknisi</button>')}
+  page.innerHTML=`${header('Arsip uji coba','Unit yang diarsipkan keluar dari antrean dan stok aktif. Riwayat pembelian, sparepart, QC, dan keputusan Admin tetap tersimpan.', '<button type="button" class="btn" id="archive-back-quality">Kembali ke proses laptop</button>')}
     <div class="notice">Pulihkan hanya jika unit ternyata bukan data uji coba. Pemulihan selalu mengembalikan unit ke antrean QC akhir Admin Pusat, bukan langsung ke stok jual.</div>
     <section class="panel table-panel"><div class="panel-head"><div class="panel-title">Unit diarsipkan</div><input type="search" id="archive-search" class="search" placeholder="Cari barcode, batch, atau produk" /></div><div class="table-wrap"><table><thead><tr><th>BARCODE / PRODUK</th><th>STATUS SEBELUM ARSIP</th><th>ALASAN</th><th>DIARSIPKAN</th><th>AKSI</th></tr></thead><tbody>
     ${units.map(item=>`<tr data-archive-row data-archive-search="${esc([item.barcode,item.intake_batch_id,item.product_name].join(' ').toLowerCase())}"><td><b>${esc(item.barcode)}</b><div>${esc(item.product_name || 'Laptop')}</div><small>Penerimaan ${esc(item.intake_batch_id?.slice(0,8).toUpperCase() || '-')}</small></td><td>${esc(qcTrackingLabels[item.status_before] || stockStatusText[item.status_before] || item.status_before || '—')}</td><td>${esc(item.reason || '—')}</td><td>${new Date(item.archived_at).toLocaleString('id-ID')}<div class="field-hint">${esc(item.archived_by_name || 'Admin/Pemilik')}${item.restored_at ? ` · Dipulihkan ${new Date(item.restored_at).toLocaleString('id-ID')}` : ''}</div></td><td>${item.restored_at ? 'Sudah dipulihkan' : `<button type="button" class="small-btn" data-restore-test="${item.id}">Pulihkan ke antrean QC</button>`}</td></tr>`).join('') || '<tr><td colspan="5">Belum ada unit uji coba yang diarsipkan.</td></tr>'}
@@ -1401,7 +1451,7 @@ function bindQcResultFilter(page) {
 async function qualityPage(page) {
   if (!canStockQc()) throw new Error('QC stok hanya tersedia di Cabang Pusat.');
   const resultsPanel = await qcResultsPanel();
-  page.innerHTML = `${header('Laporan QC Teknisi', 'Pantau setiap unit sejak penerimaan hingga hasil QC dan progres perbaikan.', canAdminQc() ? '<button type="button" class="btn" id="open-qc-archive">Arsip uji coba</button>' : '')}${resultsPanel}`;
+  page.innerHTML = `${header('Riwayat pemeriksaan laptop', 'Pantau catatan pemeriksaan, kondisi unit, dan keputusan Admin Pusat.', canAdminQc() ? '<button type="button" class="btn" id="open-qc-archive">Arsip uji coba</button>' : '')}${resultsPanel}`;
   page.querySelector('#open-qc-archive')?.addEventListener('click',()=>showPage('qc_archive'));
   bindQcResultFilter(page);
   page.querySelectorAll('[data-qc]').forEach(button => button.addEventListener('click', async () => {
@@ -1437,9 +1487,9 @@ async function stockQcModal(item) {
     ? `<div class="field full"><label>Produk / model laptop</label><select name="product_pick"><option value="__new__">＋ Catat model baru</option>${productOptions}</select></div>${newFields}`
     : `<div class="notice full">${esc(item.products?.name || 'Laptop')} · modal beli ${money(item.acquisition_cost)}</div>`;
   const host = openModal(isBulkIntake ? (finalQc ? 'QC akhir laptop' : 'QC laptop borongan') : (finalQc ? 'Pemeriksaan QC akhir' : 'Pemeriksaan laptop masuk'), isBulkIntake && !finalQc
-    ? 'Periksa barcode ini satu per satu. Catat model, spesifikasi, modal tunai, kondisi/minus, lalu teruskan unit normal ke serah terima atau unit bermasalah ke teknisi.'
-    : finalQc ? 'Luluskan unit ke antrean serah terima fisik, kembalikan untuk perbaikan, atau tandai sebagai scrap/retur.' : 'Pilih hasil sortir dan catat kondisi unit.',
-    `<div class="form-grid"><div class="notice full"><b>Barcode unit (sudah ditempel): ${esc(item.barcode)}</b> · Supplier: ${esc(item.supplier || '—')}</div>${modelField}${isBulkIntake && !finalQc ? '<div class="field"><label>Modal beli tunai per unit</label><input name="unit_cost" type="number" min="1" step="1" required /></div>' : ''}<div class="field full"><label>Hasil pemeriksaan</label><select name="decision"><option value="available">${isBulkIntake ? 'Lolos QC · masuk stok siap jual / mutasi' : 'Lolos QC · menunggu serah terima fisik'}</option><option value="repair_needed">Perlu repair teknisi</option><option value="waiting_parts">Butuh sparepart</option><option value="not_sellable">Karantina / retur supplier</option><option value="scrap">Scrap / kanibal part · tidak dijual</option></select></div>${isBulkIntake && !finalQc ? '<div class="field full"><label>Jenis kendala untuk Teknisi (wajib jika diteruskan)</label><select name="issue_type"><option value="">Pilih kendala</option><option>Butuh sparepart / upgrade komponen</option><option>Perbaikan engsel</option><option>Perbaikan body / casing</option><option>Perbaikan speaker / audio</option><option>Perbaikan keyboard</option><option>Perbaikan layar</option><option>Perbaikan port / pengisian daya</option><option>Perbaikan motherboard</option><option>Kendala lain</option></select></div>' : ''}<div class="field full"><label>Kondisi / minus unit</label><textarea name="notes" rows="4" required placeholder="Contoh: hidup normal, baterai drop; atau mati, casing retak berat. Tulis 'Normal' bila tidak ada minus."></textarea></div></div>`, async (form) => {
+    ? 'Periksa barcode satu per satu. Catat model, spesifikasi, modal tunai, dan kondisi unit. Unit normal langsung masuk stok; unit bermasalah dikerjakan Admin Pusat di tab Perbaikan unit.'
+    : finalQc ? 'Tentukan hasil pemeriksaan Admin: masukkan unit yang lolos ke stok atau arahkan kembali ke Perbaikan unit.' : 'Pilih hasil sortir dan catat kondisi unit.',
+    `<div class="form-grid"><div class="notice full"><b>Barcode unit (sudah ditempel): ${esc(item.barcode)}</b> · Supplier: ${esc(item.supplier || '—')}</div>${modelField}${isBulkIntake && !finalQc ? '<div class="field"><label>Modal beli tunai per unit</label><input name="unit_cost" type="number" min="1" step="1" required /></div>' : ''}<div class="field full"><label>Hasil pemeriksaan</label><select name="decision"><option value="available">Lolos pemeriksaan · masuk stok siap jual / mutasi</option><option value="repair_needed">Perlu diperbaiki oleh Admin Pusat</option><option value="waiting_parts">Butuh sparepart internal</option><option value="not_sellable">Karantina / retur supplier</option><option value="scrap">Scrap / kanibal part · tidak dijual</option></select></div>${isBulkIntake && !finalQc ? '<div class="field full"><label>Jenis kendala untuk Perbaikan unit (wajib jika diteruskan)</label><select name="issue_type"><option value="">Pilih kendala</option><option>Butuh sparepart / upgrade komponen</option><option>Perbaikan engsel</option><option>Perbaikan body / casing</option><option>Perbaikan speaker / audio</option><option>Perbaikan keyboard</option><option>Perbaikan layar</option><option>Perbaikan port / pengisian daya</option><option>Perbaikan motherboard</option><option>Kendala lain</option></select></div>' : ''}<div class="field full"><label>Kondisi / minus unit</label><textarea name="notes" rows="4" required placeholder="Contoh: hidup normal, baterai drop; atau mati, casing retak berat. Tulis 'Normal' bila tidak ada minus."></textarea></div></div>`, async (form) => {
       let productId = item.product_id;
       let newProduct = null;
       let unitCost = Number(item.acquisition_cost || 0);
@@ -1464,7 +1514,7 @@ async function stockQcModal(item) {
         let notes = String(form.get('notes') || '').trim();
         if (!finalQc && ['repair_needed','waiting_parts'].includes(decision)) {
           const issueType = String(form.get('issue_type') || '').trim();
-          if (!issueType) throw new Error('Pilih jenis kendala agar Teknisi tahu apa yang perlu diperbaiki.');
+          if (!issueType) throw new Error('Pilih jenis kendala agar Admin Pusat tahu tindakan yang perlu dilakukan.');
           notes = `[Kendala: ${issueType}] ${notes}`;
         }
         const { error } = await supabase.rpc('record_bulk_laptop_qc', {
@@ -1478,8 +1528,8 @@ async function stockQcModal(item) {
         if (error) throw error;
       }
       const decision = form.get('decision');
-      toast(decision === 'available' ? (isBulkIntake ? 'QC lolos. Unit langsung masuk stok siap jual atau mutasi.' : 'QC tersimpan. Unit menunggu serah terima fisik Admin Pusat.') : ['repair_needed','waiting_parts'].includes(decision) ? 'QC tersimpan. Unit masuk antrean teknisi.' : 'Hasil QC tersimpan.');
-      await showPage(decision === 'available' && !isBulkIntake ? 'qc_handover' : canAdminQc() ? 'qc_new' : decision === 'waiting_parts' ? 'qc_parts' : decision === 'repair_needed' ? 'qc_repair' : 'quality');
+      toast(decision === 'available' ? 'Pemeriksaan lolos. Unit langsung masuk stok siap jual / mutasi.' : ['repair_needed','waiting_parts'].includes(decision) ? 'Pemeriksaan tersimpan. Unit masuk antrean Perbaikan unit Admin Pusat.' : 'Hasil pemeriksaan tersimpan.');
+      await showPage(['repair_needed','waiting_parts'].includes(decision) ? 'qc_service' : 'qc_new');
     }, 'Simpan hasil QC');
   if (isBulkIntake && !finalQc) {
     const form = host.querySelector('#active-modal');
@@ -1578,17 +1628,17 @@ async function receivingPage(page) {
   ]);
   if (batches.error) throw batches.error;
   const pending = queue;
-  const batchRows = (batches.data || []).map((batch) => { const isBulkLaptop = batch.products?.sku === 'DL-BORONGAN-UNASSIGNED'; return `<tr><td class="product-name">${esc(batch.id.slice(0, 8).toUpperCase())}<div class="field-hint">${new Date(batch.created_at).toLocaleString('id-ID')}</div></td><td>${esc(batch.suppliers?.name || batch.supplier || '—')} ${batch.suppliers?.initials ? `<span class="pill blue">${esc(batch.suppliers.initials)}</span>` : ''}</td><td>${batch.unit_count} unit</td><td><b>${money(batch.total_amount)}</b><div class="field-hint">Modal unit hasil QC</div></td><td>${intakeBatchStatusSummary(batch)}<div class="intake-batch-status-actions"><button type="button" class="small-btn" data-intake-units="${batch.id}">Detail barcode</button><button type="button" class="small-btn" data-intake-qc="${batch.id}">Lihat progres QC</button></div></td><td><button class="small-btn" data-print-batch="${batch.id}">Cetak barcode</button>${canManage() ? `${isBulkLaptop ? '' : ` <button class="small-btn" data-edit-intake="${batch.id}">Edit</button>`} <button class="small-btn" data-delete-intake="${batch.id}">Hapus</button>${isBulkLaptop ? '' : ` <button type="button" class="small-btn" data-cancel-wrong-intake="${batch.id}">Batalkan salah input</button>`}` : ''}</td></tr>`; }).join('');
+  const batchRows = (batches.data || []).map((batch) => { const isBulkLaptop = batch.products?.sku === 'DL-BORONGAN-UNASSIGNED'; return `<tr><td class="product-name">${esc(batch.id.slice(0, 8).toUpperCase())}<div class="field-hint">${new Date(batch.created_at).toLocaleString('id-ID')}</div></td><td>${esc(batch.suppliers?.name || batch.supplier || '—')} ${batch.suppliers?.initials ? `<span class="pill blue">${esc(batch.suppliers.initials)}</span>` : ''}</td><td>${batch.unit_count} unit</td><td><b>${money(batch.total_amount)}</b><div class="field-hint">Modal unit hasil QC</div></td><td>${intakeBatchStatusSummary(batch)}<div class="intake-batch-status-actions"><button type="button" class="small-btn" data-intake-units="${batch.id}">Detail barcode & status</button></div></td><td><button class="small-btn" data-print-batch="${batch.id}">Cetak barcode</button>${canManage() ? `${isBulkLaptop ? '' : ` <button class="small-btn" data-edit-intake="${batch.id}">Edit</button>`} <button class="small-btn" data-delete-intake="${batch.id}">Hapus</button>${isBulkLaptop ? '' : ` <button type="button" class="small-btn" data-cancel-wrong-intake="${batch.id}">Batalkan salah input</button>`}` : ''}</td></tr>`; }).join('');
   page.innerHTML = `${header('Penerimaan & barcode', 'Input laptop borongan berdasarkan supplier dan jumlah. Model, spesifikasi, modal tunai, dan minus dicatat Admin Pusat saat QC.', `<button class="btn primary" id="new-intake">＋ Input laptop borongan</button>`)}
-    <div class="cards"><article class="card"><div class="card-label">Unit menunggu QC Admin Pusat<span class="card-icon">▤</span></div><div class="card-value">${pending.length}</div><div class="card-sub">Cabang ${esc(branchName(state.branchId))}</div></article><article class="card"><div class="card-label">Penerimaan terbaru<span class="card-icon">▦</span></div><div class="card-value">${(batches.data || []).length}</div><div class="card-sub">20 penerimaan terakhir</div></article><article class="card"><div class="card-label">Alur berikutnya<span class="card-icon">→</span></div><div class="card-value" style="font-size:18px">QC per barcode</div><div class="card-sub">Unit bermasalah diteruskan ke antrean teknisi</div></article></div>
+    <div class="cards"><article class="card"><div class="card-label">Unit menunggu pemeriksaan Admin Pusat<span class="card-icon">▤</span></div><div class="card-value">${pending.length}</div><div class="card-sub">Cabang ${esc(branchName(state.branchId))}</div></article><article class="card"><div class="card-label">Penerimaan terbaru<span class="card-icon">▦</span></div><div class="card-value">${(batches.data || []).length}</div><div class="card-sub">20 penerimaan terakhir</div></article><article class="card"><div class="card-label">Alur berikutnya<span class="card-icon">→</span></div><div class="card-value" style="font-size:18px">Cek per barcode</div><div class="card-sub">Unit bermasalah ditangani di Perbaikan unit Admin Pusat</div></article></div>
     <section class="panel table-panel" data-intake-history><div class="panel-head"><div><div class="panel-title">Riwayat penerimaan laptop</div><div class="panel-sub">Satu penerimaan dapat berisi berbagai merek dan model. Setiap unit memiliki barcode sendiri.</div></div></div><div class="table-wrap"><table><thead><tr><th>KODE / WAKTU</th><th>SUPPLIER</th><th>JUMLAH</th><th>TOTAL BELANJA</th><th>STATUS UNIT</th><th>AKSI</th></tr></thead><tbody>${batchRows || '<tr><td colspan="6"><div class="empty"><b>Belum ada penerimaan</b>Catat supplier dan jumlah laptop untuk membuat barcode per unit.</div></td></tr>'}</tbody></table></div></section>
     <section class="panel table-panel" style="margin-top:14px"><div class="panel-head"><div><div class="panel-title">Unit menunggu pemeriksaan</div><div class="panel-sub">Cetak ulang label satuan jika ada yang rusak atau hilang.</div></div><input class="search" id="intake-search" placeholder="Cari kode unit / barcode atau produk" /></div><div class="table-wrap"><table><thead><tr><th>BARCODE</th><th>PRODUK</th><th>BATCH</th><th>DITERIMA</th><th>AKSI</th></tr></thead><tbody id="intake-rows">${pending.map((item) => `<tr><td class="product-name">${esc(item.barcode)}</td><td>${esc(item.products?.name || 'Produk')}</td><td>${esc(item.intake_batch_id?.slice(0,8).toUpperCase() || '—')}</td><td>${new Date(item.created_at).toLocaleString('id-ID')}</td><td><button class="small-btn" data-print-one="${item.id}">Cetak label</button>${canManage() ? ` <button type="button" class="small-btn" data-edit-intake-unit="${item.id}">Edit</button> <button type="button" class="small-btn" data-delete-intake-unit="${item.id}">Hapus</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5"><div class="empty">Tidak ada unit yang menunggu QC.</div></td></tr>'}</tbody></table></div></section>`;
   page.querySelector('#new-intake').textContent = 'Input laptop borongan';
   page.querySelector('#new-intake').insertAdjacentHTML('afterend',`${canAdminQc() ? '<button class="btn" id="open-bulk-qc">Terima Laptop Borongan</button> ' : ''}<button class="btn" id="new-parts-intake">Terima sparepart</button>`);
+  if (page.querySelector('#open-bulk-qc')) page.querySelector('#open-bulk-qc').textContent = 'Periksa laptop masuk';
   page.querySelector('#open-bulk-qc')?.addEventListener('click', () => showPage('qc_new'));
   page.querySelector('#new-parts-intake').addEventListener('click', () => intakeBatchModal(products, suppliers, 'Sparepart'));
   page.querySelector('#new-intake').addEventListener('click', () => chooseBulkLaptopIntakeMode(suppliers));
-  page.querySelectorAll('[data-intake-qc]').forEach(button => button.addEventListener('click', () => { state.qcSearchQuery = button.dataset.intakeQc; state.qcView = 'results'; showPage('quality'); }));
   page.querySelectorAll('[data-intake-units]').forEach(button => button.addEventListener('click', () => { const batch = batches.data.find(row => row.id === button.dataset.intakeUnits); if (batch) openIntakeBatchUnits(batch,button); }));
   if (canManage()) {
     const history = document.createElement('button');
@@ -1751,7 +1801,7 @@ function intakeBatchModal(products, suppliers, kind = 'Laptop') {
   const sparepart = kind === 'Sparepart';
   host.querySelector('h2').textContent = sparepart ? 'Catat sparepart masuk' : 'Terima unit laptop';
   form.new_category.innerHTML = `<option>${kind}</option>`;
-  form.querySelector('.notice').textContent = sparepart ? 'Sparepart langsung masuk stok Pusat, satu barcode lot untuk jumlah yang diterima. Tidak melalui QC laptop. Pemakaian teknisi mengurangi stok lot dan melekatkan modal ke unit laptop.' : 'Setiap laptop mendapat barcode unik dan masuk antrean QC. Stok siap jual bertambah setelah serah terima hasil QC.';
+  form.querySelector('.notice').textContent = sparepart ? 'Sparepart langsung masuk stok Pusat, satu barcode lot untuk jumlah yang diterima. Tidak melalui QC laptop. Pemakaian teknisi mengurangi stok lot dan melekatkan modal ke unit laptop.' : 'Setiap laptop mendapat barcode unik. Admin Pusat memeriksa dan meloloskan tiap unit ke stok siap jual / mutasi.';
   form.quantity.closest('.field').querySelector('.field-hint').textContent = sparepart ? 'Jumlah keping / buah. Satu barcode lot untuk penerimaan ini.' : 'Satu barcode unik untuk setiap unit laptop.';
   form.new_name.placeholder = sparepart ? 'Contoh: SSD Samsung 256GB SATA' : 'Contoh: Lenovo ThinkPad T14';
   if (sparepart) setupSparepartFields(form);
@@ -1830,7 +1880,7 @@ function cashSparepartIntakeModal(products, suppliers) {
 function chooseBulkLaptopIntakeMode(suppliers) {
   const host = openModal('Pilih cara input borongan', 'Gunakan cara manual seperti biasa, atau ikuti panduan langkah demi langkah.', `<div class="form-grid">
     <button type="button" class="panel" data-bulk-mode="manual" style="text-align:left;cursor:pointer"><b>Input manual</b><div class="field-hint">Langsung isi supplier dan jumlah, lalu proses QC dari halaman yang tersedia.</div></button>
-    <button type="button" class="panel" data-bulk-mode="wizard" style="text-align:left;cursor:pointer"><b>Wizard terpandu</b><div class="field-hint">Aplikasi bantu arahkan dari input, pemeriksaan per barcode, antrean teknisi, sampai stok siap jual/mutasi.</div></button>
+    <button type="button" class="panel" data-bulk-mode="wizard" style="text-align:left;cursor:pointer"><b>Wizard terpandu</b><div class="field-hint">Aplikasi membantu dari input, pemeriksaan tiap barcode, perbaikan Admin bila diperlukan, sampai stok siap jual / mutasi.</div></button>
   </div>`, null);
   host.querySelectorAll('[data-bulk-mode]').forEach(button => button.addEventListener('click', () => {
     host.innerHTML = '';
@@ -1840,7 +1890,7 @@ function chooseBulkLaptopIntakeMode(suppliers) {
 
 function bulkLaptopIntakeModal(suppliers, wizard = false) {
   const supplierOptions = suppliers.map((supplier, index) => `<option value="${supplier.id}" data-name="${esc(supplier.name)}" data-phone="${esc(supplier.phone || '')}" ${index === 0 ? 'selected' : ''}>${esc(supplier.name)}${supplier.initials ? ` · ${esc(supplier.initials)}` : ''}</option>`).join('');
-  const host = openModal(wizard ? 'Wizard · Input laptop borongan' : 'Input laptop borongan', wizard ? 'Langkah 1 dari 5 · Masukkan supplier dan jumlah. Setelah barcode dicetak, wizard membuka pemeriksaan per unit.' : 'Masukkan supplier dan jumlah laptop. Barcode unik dibuat untuk setiap unit; merek, spesifikasi, modal, dan kondisi dicatat Admin Pusat saat QC.', `<input type="hidden" name="branch_id" value="${esc(centralBranch()?.id || state.branchId)}" />${wizard ? '<div class="notice full"><b>Alur wizard:</b> Input & cetak barcode → QC tiap unit → perbaikan teknisi bila perlu → pemeriksaan akhir Admin → stok siap jual / mutasi.</div>' : ''}<div class="form-grid"><div class="field full"><label>Supplier</label><select name="supplier_pick"><option value="__new__">＋ Supplier baru</option>${supplierOptions}</select></div><div class="new-supplier-fields form-grid full"><div class="field"><label>Nama supplier</label><input name="supplier_name" placeholder="Nama supplier" required /></div><div class="field"><label>Nomor telepon</label><input name="supplier_phone" placeholder="Opsional" /></div></div><div class="field"><label>Jumlah laptop</label><input name="quantity" type="number" min="1" max="500" value="1" required /><small class="field-hint">Satu barcode unik untuk setiap laptop, termasuk jika merek dan modelnya berbeda.</small></div></div><div class="notice" style="margin-top:12px">Pembelian dicatat sebagai tunai. Tidak ada hutang supplier. Modal tiap unit dicatat Admin Pusat pada pemeriksaan.</div>`, async (form) => {
+  const host = openModal(wizard ? 'Wizard · Input laptop borongan' : 'Input laptop borongan', wizard ? 'Langkah 1 dari 3 · Masukkan supplier dan jumlah. Setelah barcode dicetak, periksa setiap laptop satu per satu.' : 'Masukkan supplier dan jumlah laptop. Barcode unik dibuat untuk setiap unit; merek, spesifikasi, modal, dan kondisi dicatat Admin Pusat saat pemeriksaan.', `<input type="hidden" name="branch_id" value="${esc(centralBranch()?.id || state.branchId)}" />${wizard ? '<div class="notice full"><b>Alur wizard:</b> Input & cetak barcode → Admin memeriksa tiap unit → Jika ada kendala, Admin melakukan perbaikan dan meloloskan unit ke stok siap jual / mutasi.</div>' : ''}<div class="form-grid"><div class="field full"><label>Supplier</label><select name="supplier_pick"><option value="__new__">＋ Supplier baru</option>${supplierOptions}</select></div><div class="new-supplier-fields form-grid full"><div class="field"><label>Nama supplier</label><input name="supplier_name" placeholder="Nama supplier" required /></div><div class="field"><label>Nomor telepon</label><input name="supplier_phone" placeholder="Opsional" /></div></div><div class="field"><label>Jumlah laptop</label><input name="quantity" type="number" min="1" max="500" value="1" required /><small class="field-hint">Satu barcode unik untuk setiap laptop, termasuk jika merek dan modelnya berbeda.</small></div></div><div class="notice" style="margin-top:12px">Pembelian dicatat sebagai tunai. Tidak ada hutang supplier. Modal tiap unit dicatat Admin Pusat pada pemeriksaan.</div>`, async (form) => {
     const printWindow = window.open('', '_blank', 'width=760,height=720');
     const selected = form.get('supplier_pick');
     const supplier = selected === '__new__' ? String(form.get('supplier_name') || '').trim() : host.querySelector(`select[name="supplier_pick"] option[value="${CSS.escape(selected)}"]`)?.dataset.name || '';
@@ -4323,15 +4373,18 @@ function bindPageBarcodeSearch(page) {
         const unit=checkError(await supabase.from('stock_items').select('id,branch_id,status').eq('organization_id',state.organization.id).eq('branch_id',branchId).eq('barcode',code).maybeSingle());
         if(!input.isConnected || state.branchId!==branchId || state.page!==pageName)return;
         if(!unit)return toast('Unit tidak ditemukan di cabang yang sedang dibuka. Periksa kode pada label.',true);
-        const stages={pending_qc:'qc_new',waiting_parts:'qc_parts',repair_needed:'qc_repair',repairing:'qc_repair',scrap:'quality',not_sellable:'quality',awaiting_qc_handover:'qc_handover'};
-        const next=stages[unit.status];
-        if(next && next!==pageName && rolePages().includes(next)){
-          await showPage(next);
-          if(state.branchId!==branchId || state.page!==next)return;
+        const tab = ['waiting_parts','repair_needed','repairing'].includes(unit.status) ? 'qc_service' : 'qc_new';
+        const next = canAdminQc() && ['pending_qc','waiting_parts','repair_needed','repairing','awaiting_qc_handover'].includes(unit.status) ? 'qc_workflow' : null;
+        if(next && rolePages().includes(next)){
+          if(next!==pageName || state.qcWorkflowTab!==tab){
+            state.qcWorkflowTab=tab;
+            await showPage(next);
+            if(state.branchId!==branchId || state.page!==next)return;
+          }
           const search=document.querySelector('#tech-unit-search');
           if(search){search.value=code;search.dispatchEvent(new Event('input',{bubbles:true}));}
           toast('Unit ditemukan di halaman '+pageLabel(next)+'.');
-        } else if(!next) await openQcUnitDetail(unit.id);
+        } else await openQcUnitDetail(unit.id);
       }
     }));
   }
