@@ -248,12 +248,13 @@ function showShell() {
     }).join('')
     : permittedPages.map(navButton).join('');
   const mobilePages = {
+    central_admin: atCentral() ? [['dashboard', 'Beranda'], ['receiving', 'Terima'], ['qc_workflow', 'Proses'], ['inventory', 'Stok']] : [['dashboard', 'Beranda'], ['inventory', 'Stok'], ['transfers', 'Mutasi'], ['reports', 'Laporan']],
     operator: [['dashboard', 'Beranda'], ['cashier', 'Kasir'], ['inventory', 'Stok'], ['service', 'Servis'], ['contacts', 'Pelanggan']],
     technician: canStockQc() ? [['qc_parts', 'Sparepart'], ['qc_repair', 'Repair'], ['quality', 'Progres QC']] : [['service', 'Servis']],
   }[state.profile.role] || [];
   const mobileNav = mobilePages.length ? `<nav class="staff-bottom-nav" aria-label="Navigasi cepat petugas">
     ${mobilePages.filter(([key]) => rolePages().includes(key)).map(([key, label]) => `<button type="button" data-page="${key}" ${state.page === key ? 'aria-current="page"' : ''}><span aria-hidden="true">${pages[key][1]}</span>${label}</button>`).join('')}
-    <button type="button" id="staff-more" aria-controls="sidebar"><span aria-hidden="true">☰</span>Menu</button>
+    ${isCentralAdmin() && atCentral() ? '<button type="button" class="mobile-scan-action" id="central-admin-scan"><span aria-hidden="true">⌕</span>Scan</button>' : '<button type="button" id="staff-more" aria-controls="sidebar"><span aria-hidden="true">☰</span>Menu</button>'}
   </nav>` : '';
   const branchOptions = canSelectBranches() ? state.branches.map((branch) => `<option value="${branch.id}"${state.branchId === branch.id ? ' selected' : ''}>${esc(branch.name)}</option>`).join('') : `<option value="${state.profile.branch_id}">${esc(branchName(state.profile.branch_id))}</option>`;
   const roleLabel = canManage() ? 'Pemilik toko' : staffRoleLabel(state.profile.role);
@@ -264,7 +265,7 @@ function showShell() {
       <span class="central-support-icon" aria-hidden="true">?</span> Bantuan WhatsApp
     </a>
   </div>` : '';
-  root.innerHTML = `<div class="app${mobileNav ? ' staff-mobile-tabs' : ''}" data-branch-theme="${selectedBranchTheme()}"><aside class="sidebar" id="sidebar"><a class="brand" href="#dashboard"><img class="brand-mark" src="/store-logo-transparent.png" alt="Logo DIGITAL LAPTOP JOMBANG" /><span class="brand-text"><b>Digital Laptop</b><small>Jombang</small></span></a><nav class="nav">${navHtml}</nav><div class="side-spacer"></div><div class="side-bottom"><div class="profile"><span class="avatar">${esc(initials(state.profile.full_name))}</span><span class="profile-meta"><b>${esc(state.profile.full_name || 'Pengguna')}</b><span>${roleLabel}</span></span><button class="logout" type="button" data-logout>Keluar</button></div></div></aside><main class="main"><header class="topbar"><button class="mobile-menu" id="mobile-menu" aria-label="Buka menu">☰</button><div class="crumb"><b id="crumb-label">${pageLabel(state.page)}</b></div><div class="top-tools"><span class="online-label"><i></i><span id="connect-label">Online</span></span><select class="branch-select" id="branch-select" aria-label="Pilih cabang">${branchOptions}</select><button class="logout top-logout" type="button" id="print-settings">Printer</button></div></header>${supportLink}<section class="page" id="page"></section><footer class="footer"><span>© ${new Date().getFullYear()} Digital Laptop</span><span>Operasional DIGITAL LAPTOP JOMBANG</span></footer></main>${mobileNav}<div id="modal-root"></div></div>`;
+  root.innerHTML = `<div class="app${mobileNav ? ' staff-mobile-tabs' : ''}" data-role="${esc(state.profile.role)}" data-branch-theme="${selectedBranchTheme()}"><aside class="sidebar" id="sidebar"><a class="brand" href="#dashboard"><img class="brand-mark" src="/store-logo-transparent.png" alt="Logo DIGITAL LAPTOP JOMBANG" /><span class="brand-text"><b>Digital Laptop</b><small>Jombang</small></span></a><nav class="nav">${navHtml}</nav><div class="side-spacer"></div><div class="side-bottom"><div class="profile"><span class="avatar">${esc(initials(state.profile.full_name))}</span><span class="profile-meta"><b>${esc(state.profile.full_name || 'Pengguna')}</b><span>${roleLabel}</span></span><button class="logout" type="button" data-logout>Keluar</button></div></div></aside><button class="sidebar-backdrop" type="button" id="sidebar-backdrop" aria-label="Tutup menu" tabindex="-1"></button><main class="main"><header class="topbar"><button class="mobile-menu" id="mobile-menu" aria-label="Buka menu" aria-controls="sidebar" aria-expanded="false">☰</button><div class="crumb"><b id="crumb-label">${pageLabel(state.page)}</b></div><div class="top-tools"><span class="online-label"><i></i><span id="connect-label">Online</span></span><select class="branch-select" id="branch-select" aria-label="Pilih cabang">${branchOptions}</select><button class="logout top-logout" type="button" id="print-settings">Printer</button></div></header>${supportLink}<section class="page" id="page"></section><footer class="footer"><span>© ${new Date().getFullYear()} Digital Laptop</span><span>Operasional DIGITAL LAPTOP JOMBANG</span></footer></main>${mobileNav}<div id="modal-root"></div></div>`;
   const nav = document.querySelector('.nav');
   nav.addEventListener('click', (event) => {
     const tab = event.target.closest('[data-qc-view]');
@@ -300,7 +301,20 @@ function showShell() {
     openModal('Keluar dari aplikasi?', 'Anda perlu masuk kembali untuk melanjutkan.',
       '', logout, 'Ya, keluar');
   }));
-  document.querySelector('#mobile-menu').addEventListener('click', () => document.querySelector('#sidebar').classList.toggle('open'));
+  const sidebar = document.querySelector('#sidebar');
+  const menuButton = document.querySelector('#mobile-menu');
+  const closeSidebar = () => { sidebar.classList.remove('open'); menuButton.setAttribute('aria-expanded', 'false'); };
+  menuButton.addEventListener('click', () => { const open = sidebar.classList.toggle('open'); menuButton.setAttribute('aria-expanded', String(open)); });
+  document.querySelector('#sidebar-backdrop').addEventListener('click', closeSidebar);
+  sidebar.querySelectorAll('[data-page]').forEach(button => button.addEventListener('click', closeSidebar));
+  root.querySelector('#central-admin-scan')?.addEventListener('click', async () => {
+    state.qcWorkflowTab = 'qc_new';
+    await showPage('qc_workflow');
+    const input = document.querySelector('#page #tech-unit-search');
+    const scanButton = input?.nextElementSibling;
+    if (scanButton?.matches('button')) scanButton.click();
+    else toast('Tombol scan belum siap. Buka Proses laptop lalu coba lagi.', true);
+  });
   document.querySelector('#branch-select').addEventListener('change', async (event) => {
     const selected = event.target.value;
     const allowed = canSelectBranches()
@@ -583,7 +597,10 @@ async function showPage(name, { background = false } = {}) {
     else button.removeAttribute('aria-current');
   });
   document.querySelector('#crumb-label').textContent = pageLabel(name);
-  if (!background) document.querySelector('#sidebar').classList.remove('open');
+  if (!background) {
+    document.querySelector('#sidebar').classList.remove('open');
+    document.querySelector('#mobile-menu')?.setAttribute('aria-expanded', 'false');
+  }
   let page = document.querySelector('#page');
   if (background) {
     if (page.dataset.refreshing) return;
@@ -1195,9 +1212,9 @@ async function adminStockWorkflowPage(page, stage) {
     ${stage==='qc_new'&&state.qcWizardBatch ? `<section class="notice" style="margin:0 0 14px"><b>Alur penerimaan ${esc(state.qcWizardBatch.slice(0,8).toUpperCase())}</b><div class="field-hint">Perlu dicek: ${wizardWaitingQc} · Perlu perbaikan: ${wizardWaitingService} · Perlu cek akhir: ${wizardWaitingAdmin} · Siap jual/mutasi: ${wizardReady}</div><div class="field-hint">${wizardComplete?'Semua unit pada batch ini sudah selesai diproses.':'Admin Pusat memeriksa setiap unit, mengerjakan perbaikan bila diperlukan, lalu menentukan unit yang masuk stok.'}</div><div class="actions-cell" style="margin-top:8px">${wizardFinalQc?'<button type="button" class="small-btn" data-wizard-final-qc>Periksa unit tersisa</button>':''}${wizardCounts.awaiting_qc_handover?'<button type="button" class="small-btn" data-wizard-handover>Periksa unit dari alur lama</button>':''}<button type="button" class="small-btn" data-wizard-close>Tutup ringkasan</button></div></section>` : ''}
     <div class="cards"><article class="card"><div class="card-label">Unit pada tahap ini</div><div class="card-value" data-tech-stage-count>${rows.length}</div><div class="card-sub">${esc(branchName(branchId))}</div></article></div>
     ${['qc_new','qc_parts','qc_repair','qc_service'].includes(stage) ? activityDateFilterMarkup() : ''}
-    <section class="panel table-panel"><div class="panel-head"><div class="panel-title">Daftar unit</div><input type="search" class="search" id="tech-unit-search" placeholder="Kode penerimaan, barcode, serial, atau produk" /></div>
-    <div class="table-wrap"><table><thead><tr><th>BARCODE / DETAIL</th><th>STATUS / CATATAN</th><th>MODAL UNIT</th><th>AKSI</th></tr></thead><tbody>
-    ${rows.map(unit => {
+    <section class="panel table-panel admin-unit-table-panel"><div class="panel-head"><div><div class="panel-title">Daftar unit</div><div class="panel-sub">Pilih satu unit untuk memeriksa atau mengerjakannya.</div></div><input type="search" class="search" id="tech-unit-search" placeholder="Cari barcode atau model" aria-label="Cari unit berdasarkan barcode atau model" /></div>
+    <div class="table-wrap"><table><thead><tr><th class="admin-unit-index-heading">NO.</th><th>BARCODE / DETAIL</th><th>STATUS / CATATAN</th><th>MODAL UNIT</th><th>AKSI</th></tr></thead><tbody>
+    ${rows.map((unit,index) => {
       const job = jobFor(unit), parts=(job?.stock_repair_parts || []), cost=jobs.filter(j=>j.stock_item_id===unit.id).reduce((n,j)=>n+Number(j.labor_cost || 0)+(j.stock_repair_parts || []).reduce((m,p)=>m+Number(p.cost || 0),0),0);
       const receivedDate = unit.created_at ? new Date(unit.created_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : 'Tanggal tidak tersedia';
       const activityDate = stage==='qc_new' ? unit.created_at : job?.updated_at || unit.created_at;
@@ -1208,12 +1225,12 @@ async function adminStockWorkflowPage(page, stage) {
         : stage==='qc_service' ? serviceActions
         : ['qc_parts','qc_repair'].includes(stage) && job ? serviceActions
         : ['qc_parts','qc_repair'].includes(stage) ? 'Pekerjaan repair tidak ditemukan. Buka detail unit untuk memeriksa riwayat.' : stage==='qc_dispatch' ? 'Menunggu scan penerimaan fisik Admin Pusat' : 'Tidak dapat dijual';
-      return `<tr data-tech-date="${esc(activityDate)}" data-tech-search="${esc([unit.barcode,unit.intake_batch_id,unit.serial_number,unit.supplier,unit.products?.name,unit.products?.sku].join(' ').toLowerCase())}"><td><button type="button" class="link-button" data-qc-unit-detail="${unit.id}">${esc(unit.barcode)} Â· Detail</button><div>${esc(unit.products?.name || 'Laptop')}</div><small>Penerimaan ${esc(unit.intake_batch_id?.slice(0,8).toUpperCase() || '-')} Â· ${esc(unit.serial_number || 'Tanpa serial')}</small>${intakeDetails}</td>
-      <td><span class="pill">${esc(qcTrackingLabels[qcTrackingStatus(unit)] || unit.status)}</span><div>${esc(job?.issue || unit.qc_notes || '-')}</div>${parts.map(part=>`<div class="field-hint">${esc(part.product_name)} Ã— ${Number(part.quantity)} Â· ${money(part.cost)}</div>`).join('')}</td><td>${money(Number(unit.acquisition_cost || 0)+cost)}<div class="field-hint">Beli ${money(unit.acquisition_cost)} Â· part/jasa ${money(cost)}</div></td><td><div class="actions-cell">${actions}</div></td></tr>`;
-    }).join('')}<tr data-tech-empty><td colspan="4">Tidak ada unit pada pencarian ini.</td></tr></tbody></table></div></section>`;
+      return `<tr data-tech-date="${esc(activityDate)}" data-tech-search="${esc([unit.barcode,unit.intake_batch_id,unit.serial_number,unit.supplier,unit.products?.name,unit.products?.sku].join(' ').toLowerCase())}"><td class="admin-unit-index" data-label="No.">${String(index+1).padStart(2,'0')}</td><td data-label="Barcode / unit"><button type="button" class="link-button" data-qc-unit-detail="${unit.id}">${esc(unit.barcode)} · Detail</button><div>${esc(unit.products?.name || 'Laptop')}</div><small>Penerimaan ${esc(unit.intake_batch_id?.slice(0,8).toUpperCase() || '-')} · ${esc(unit.serial_number || 'Tanpa serial')}</small>${intakeDetails}</td>
+      <td data-label="Status / catatan"><span class="pill">${esc(qcTrackingLabels[qcTrackingStatus(unit)] || unit.status)}</span><div>${esc(job?.issue || unit.qc_notes || '-')}</div>${parts.map(part=>`<div class="field-hint">${esc(part.product_name)} × ${Number(part.quantity)} · ${money(part.cost)}</div>`).join('')}</td><td data-label="Modal unit">${money(Number(unit.acquisition_cost || 0)+cost)}<div class="field-hint">Beli ${money(unit.acquisition_cost)} · part/jasa ${money(cost)}</div></td><td data-label="Tindakan"><div class="actions-cell">${actions}</div></td></tr>`;
+    }).join('')}<tr data-tech-empty><td colspan="5">Tidak ada unit pada pencarian ini.</td></tr></tbody></table></div></section>`;
   const search=page.querySelector('#tech-unit-search'), body=page.querySelector('tbody'), tableRows=[...body.querySelectorAll('[data-tech-search]')];
   let dateMatches=value=>activityDateMatches('today',value);
-  const render=()=>{const matches=row=>(!['qc_new','qc_parts','qc_repair','qc_service'].includes(stage)||dateMatches(row.dataset.techDate)) && row.dataset.techSearch.includes(search.value.trim().toLowerCase());filterPagedRows(body,tableRows,matches,body.querySelector('[data-tech-empty]'));const count=page.querySelector('[data-tech-stage-count]');if(count)count.textContent=tableRows.filter(matches).length;};
+  const render=()=>{const matches=row=>(!['qc_new','qc_parts','qc_repair','qc_service'].includes(stage)||dateMatches(row.dataset.techDate)) && row.dataset.techSearch.includes(search.value.trim().toLowerCase());let number=0;tableRows.forEach(row=>{if(matches(row))row.querySelector('.admin-unit-index').textContent=String(++number).padStart(2,'0')});filterPagedRows(body,tableRows,matches,body.querySelector('[data-tech-empty]'));const count=page.querySelector('[data-tech-stage-count]');if(count)count.textContent=tableRows.filter(matches).length;};
   if(['qc_new','qc_parts','qc_repair','qc_service'].includes(stage))bindActivityDateFilter(page,predicate=>{dateMatches=predicate;render();});
   search.addEventListener('input',render); render(); bindQcUnitDetails(page);
   page.querySelector('#tech-parts-stock')?.addEventListener('click',()=>showPage('parts_stock'));
@@ -1285,33 +1302,13 @@ async function partsStockPage(page) {
   const stock=await fetchAllRows(supabase.from('stock_items').select('id,product_id,barcode,quantity,acquisition_cost,products(name,sku,category)').eq('branch_id',branchId).eq('status','available').gt('quantity',0).order('created_at'));
   if(!page.isConnected || state.branchId!==branchId)return;
   const parts=stock.filter(item=>String(item.products?.category || '').toLowerCase()!=='laptop');
-  page.innerHTML=`${header('Sparepart Pusat','Stok tersedia untuk perbaikan unit. Ambil sparepart dari tombol pada unit di halaman Unit Baru Masuk atau Repair Fisik & Tambah Part.',canIntake()?'<button class="btn primary" id="parts-intake">Catat sparepart masuk</button>':'')}
-    <section class="panel table-panel"><div class="panel-head"><div class="panel-title">Stok sparepart tersedia</div><input type="search" class="search" id="parts-stock-search" placeholder="Nama, SKU, atau barcode lot" /></div><div class="table-wrap"><table><thead><tr><th>SPAREPART / DETAIL</th><th>BARCODE LOT</th><th>JUMLAH</th><th>MODAL / UNIT</th></tr></thead><tbody>${parts.map(item=>`<tr data-part-search="${esc([item.barcode,item.products?.name,item.products?.sku].join(' ').toLowerCase())}"><td><button type="button" class="link-button" data-qc-unit-detail="${item.id}">${esc(item.products?.name || 'Sparepart')} Â· Detail</button><div>${esc(item.products?.sku || '')}</div></td><td>${esc(item.barcode)}</td><td>${Number(item.quantity)}</td><td>${money(item.acquisition_cost)}</td></tr>`).join('')}<tr data-parts-empty><td colspan="4">Belum ada stok sparepart yang cocok. Pemilik/Admin Pusat mencatat barang kategori Sparepart melalui penerimaan.</td></tr></tbody></table></div></section>`;
+  const unitTotal=parts.reduce((sum,item)=>sum+Number(item.quantity||0),0);
+  const valueTotal=parts.reduce((sum,item)=>sum+Number(item.quantity||0)*Number(item.acquisition_cost||0),0);
+  page.innerHTML=`${header('Sparepart Pusat','Daftar stok untuk kebutuhan toko dan perbaikan laptop. Stok berkurang saat sparepart dicatat pemakaiannya.',canIntake()?'<button class="btn primary" id="parts-intake">Catat sparepart masuk</button>':'')}
+    <section class="panel table-panel parts-inventory-panel"><div class="panel-head"><div><div class="panel-title">Daftar stok sparepart</div><div class="panel-sub"><span data-parts-count>${parts.length} lot · ${unitTotal} unit</span> <span aria-hidden="true">·</span> Total modal ${money(valueTotal)}</div></div><input type="search" class="search" id="parts-stock-search" placeholder="Cari nama, SKU, atau barcode" aria-label="Cari sparepart" /></div><div class="parts-sheet-hint">Geser tabel ke samping untuk melihat semua kolom.</div><div class="table-wrap parts-sheet-wrap"><table class="parts-sheet-table"><thead><tr><th class="parts-row-number">#</th><th>NAMA SPAREPART</th><th>BARCODE LOT</th><th>JUMLAH</th><th>MODAL / UNIT</th><th>TOTAL MODAL</th></tr></thead><tbody>${parts.map((item,index)=>`<tr data-part-search="${esc([item.barcode,item.products?.name,item.products?.sku].join(' ').toLowerCase())}"><td class="parts-row-number">${index+1}</td><td><button type="button" class="link-button" data-qc-unit-detail="${item.id}">${esc(item.products?.name || 'Sparepart')}</button><div>${esc(item.products?.sku || '')}</div></td><td>${esc(item.barcode)}</td><td class="parts-number">${Number(item.quantity)}</td><td class="parts-money">${money(item.acquisition_cost)}</td><td class="parts-money">${money(Number(item.quantity||0)*Number(item.acquisition_cost||0))}</td></tr>`).join('')}<tr data-parts-empty><td colspan="6">Belum ada stok sparepart yang cocok. Pemilik/Admin Pusat mencatat barang kategori Sparepart melalui penerimaan.</td></tr></tbody></table></div></section>`;
   const search=page.querySelector('#parts-stock-search'),body=page.querySelector('tbody'),rows=[...body.querySelectorAll('[data-part-search]')];
   const render=()=>filterPagedRows(body,rows,row=>row.dataset.partSearch.includes(search.value.trim().toLowerCase()),body.querySelector('[data-parts-empty]'));
   search.addEventListener('input',render);render();bindQcUnitDetails(page);
-  if (canIntake()) {
-    const catalog = (await fetchAllRows(supabase.from('products').select('*').eq('organization_id',state.organization.id).eq('category','Sparepart').order('name'))).filter(product=>!product.archived_at);
-    if(!page.isConnected || state.branchId!==branchId)return;
-    page.insertAdjacentHTML('beforeend',`<section class="panel table-panel" style="margin-top:13px"><div class="panel-head"><div><div class="panel-title">Kelola data sparepart</div><div class="panel-sub">Edit identitas dan harga. Hapus hanya data yang belum mempunyai riwayat stok atau transaksi. Untuk salah penerimaan, gunakan pembatalan di halaman Penerimaan.</div></div><input type="search" id="part-master-search" class="search" placeholder="Cari nama atau SKU sparepart" /></div><div class="table-wrap"><table><thead><tr><th>SPAREPART</th><th>SPESIFIKASI</th><th>AKSI</th></tr></thead><tbody id="part-master-body">${catalog.map(product=>`<tr data-part-master="${esc([product.name,product.sku,product.model,...parts.filter(item=>item.product_id===product.id).map(item=>item.barcode)].join(' ').toLowerCase())}"><td>${esc(product.name)}<div class="field-hint">${esc(product.sku)}</div></td><td>${esc(product.model || '—')}</td><td><div class="actions-cell"><button class="small-btn" data-edit-part="${product.id}">Edit</button><button class="small-btn" data-delete-part="${product.id}">Hapus</button></div></td></tr>`).join('')}<tr data-part-master-empty><td colspan="3">Belum ada data sparepart yang cocok.</td></tr></tbody></table></div></section>`);
-    const masterBody=page.querySelector('#part-master-body'),masterRows=[...masterBody.querySelectorAll('[data-part-master]')],masterSearch=page.querySelector('#part-master-search');
-    const renderMaster=()=>filterPagedRows(masterBody,masterRows,row=>row.dataset.partMaster.includes(masterSearch.value.trim().toLowerCase()),masterBody.querySelector('[data-part-master-empty]'));
-    masterSearch.addEventListener('input',renderMaster);renderMaster();
-    masterBody.addEventListener('click',event=>{
-      const edit=event.target.closest('[data-edit-part]'),remove=event.target.closest('[data-delete-part]');
-      const product=catalog.find(item=>item.id===(edit?.dataset.editPart || remove?.dataset.deletePart));
-      if(!product)return;
-      if(edit)return sparepartEditModal(product);
-      openModal('Hapus data sparepart?', 'Data stok, pemakaian teknisi, dan transaksi yang sudah tercatat tetap dilindungi.',`<div class="notice"><strong>${esc(product.name)}</strong><p>Hanya sparepart yang belum terhubung dengan riwayat apa pun yang bisa dihapus. Menghapus master tidak membatalkan penerimaan atau mengembalikan uang supplier.</p></div>`,async()=>{
-        if(!canIntake() || state.branchId!==branchId)throw new Error('Akses hapus sparepart ditolak.');
-        const result=await supabase.from('products').delete().eq('id',product.id).eq('organization_id',state.organization.id).eq('category','Sparepart').select('id');
-        if(result.error?.code==='23503')throw new Error('Sparepart sudah memiliki riwayat. Jika salah input penerimaan, buka Penerimaan & barcode; pembatalan penerimaan berbayar dilakukan Pemilik.');
-        if(result.error)throw result.error;
-        if(!result.data?.length)throw new Error('Akses hapus ditolak. Pastikan migrasi akses sparepart Admin Pusat sudah dijalankan.');
-        toast('Data sparepart dihapus.');await showPage('parts_stock');
-      },'Hapus sparepart');
-    });
-  }
   page.querySelector('#parts-intake')?.addEventListener('click',async()=>{
     try {
       const products=await fetchAllRows(supabase.from('products').select('*').order('name'));

@@ -8,6 +8,7 @@ export async function startCameraScanner(host, input, formats, onDetected, notif
   currentScanner?.();
   if (!host?.isConnected || !input?.isConnected) return;
   let active = true, stream, timer, observer, photoVersion = 0, cameraVersion = 0;
+  host.classList.add('scanner-open');
   host.innerHTML = `<section class="barcode-scanner"><p data-scan-status role="status">Arahkan barcode ke kamera. Pastikan seluruh garis terlihat dan label cukup terang.</p><div class="camera-wrap"><video autoplay playsinline muted></video></div><div class="actions-cell"><button type="button" class="small-btn" data-scan-flip>Ganti kamera</button><button type="button" class="small-btn" data-scan-torch hidden>Lampu</button><label class="small-btn">Scan foto<input type="file" accept="image/*" data-scan-photo hidden /></label><button type="button" class="small-btn" data-scan-stop>Tutup pemindai</button></div><div data-scan-photo-editor></div><div class="scanner-manual"><label>Kode pada label<input type="text" data-scan-manual placeholder="Contoh: DL-631A6897121E" autocomplete="off" spellcheck="false" /></label><button type="button" class="small-btn" data-scan-use-code>Gunakan kode</button></div></section>`;
   const panel = host.firstElementChild, video = panel.querySelector('video'), status = panel.querySelector('[data-scan-status]');
   video.muted = true;
@@ -17,7 +18,7 @@ export async function startCameraScanner(host, input, formats, onDetected, notif
     active = false; releaseCamera(); observer?.disconnect();
     window.removeEventListener('pagehide', stop); document.removeEventListener('visibilitychange', onHidden);
     if (currentScanner === stop) currentScanner = null;
-    panel.remove();
+    panel.remove(); host.classList.remove('scanner-open');
   };
   const onHidden = () => { if (document.hidden) releaseCamera(); };
   currentScanner = stop;
