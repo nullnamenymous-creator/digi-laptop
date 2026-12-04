@@ -641,19 +641,19 @@ async function showPage(name, { background = false } = {}) {
   finally { clearTimeout(loadTimer); if (background) delete page.dataset.refreshing; }
 }
 
-const branchStockSection = '<section class="owner-branch-stock" data-owner-branch-stock><h2>Stok siap jual per cabang</h2><p role="status">Memuat stok cabang.</p></section>';
+const branchStockSection = '<section class="owner-chart-panel owner-branch-stock" data-owner-branch-stock><h2>Stok laptop siap jual per cabang</h2><p role="status">Memuat stok cabang.</p></section>';
 
-async function showOwnerBranchStock(panel) {
+async function showOwnerBranchStock(panel, stockRows = null) {
   if (!panel || !canSelectBranches()) return;
-  const branches = [...state.branches].sort((a, b) =>
+  const branches = state.branches.filter(branch => branch.is_active).sort((a, b) =>
     Number(Boolean(b.is_central)) - Number(Boolean(a.is_central)) || a.name.localeCompare(b.name, 'id'));
   if (!branches.length) {
     panel.querySelector('p').textContent = 'Belum ada cabang aktif.';
     return;
   }
   try {
-    const stock = await fetchAllRows(supabase.from('stock_items').select('branch_id,quantity')
-      .in('branch_id', branches.map(({ id }) => id)).eq('status', 'available').gt('quantity', 0)
+    const stock = stockRows || await fetchAllRows(supabase.from('stock_items').select('branch_id,quantity,products!inner(category)')
+      .in('branch_id', branches.map(({ id }) => id)).eq('products.category', 'Laptop').eq('status', 'available').gt('quantity', 0)
       .abortSignal(AbortSignal.timeout(10000)));
     if (!panel.isConnected || !canSelectBranches()) return;
     const totals = new Map();
@@ -895,57 +895,93 @@ async function ownerPremiumDashboard(page, days = 30) {
   page.querySelector('[data-owner-reports]')?.addEventListener('click',()=>showPage('reports'));
 }
 
-async function centralDashboardPage(page) {
+async function centralDashboardPage(page, days = 14) {
+  const requestId = state.centralAdminDashboardRequestId = (state.centralAdminDashboardRequestId || 0) + 1;
+  const selectedDays = [14, 30, 90].includes(Number(days)) ? Number(days) : 14;
   const branchId = state.branchId;
-  const financeMonthStart=new Date();financeMonthStart.setDate(1);financeMonthStart.setHours(0,0,0,0);
-  const ownerCashPromise=state.profile.role==='owner'
-    ? fetchAllRows(supabase.from('cash_transactions').select('branch_id,direction,amount,branches(name)').gte('created_at',financeMonthStart.toISOString()))
-    : Promise.resolve([]);
-  const [stock, intake, transfers, ownerCash] = await Promise.all([
-    fetchAllRows(supabase.from('stock_items').select('status,quantity').eq('branch_id', branchId)
-      .in('status', ['pending_qc','repair_needed','repairing','waiting_parts','available','awaiting_qc_handover'])),
-    fetchAllRows(supabase.from('intake_batches').select('unit_count').eq('branch_id', branchId).gte('created_at', dayStart())),
-    fetchAllRows(supabase.from('stock_transfers').select('id,transfer_number,destination_branch_id,status,created_at,stock_transfer_items(quantity)')
-      .eq('source_branch_id', branchId).in('status', ['in_transit','received']).order('created_at', { ascending: false })),
-    ownerCashPromise,
-  ]);
-  if (!page.isConnected || state.branchId !== branchId) return;
-  const quantity = (...statuses) => stock.filter(row => statuses.includes(row.status)).reduce((total, row) => total + Number(row.quantity), 0);
-  const cards = [
-    ['Barang masuk hari ini', intake.reduce((total, row) => total + Number(row.unit_count), 0), 'receiving'],
-    ['Menunggu QC', quantity('pending_qc'), 'quality'],
-    ['Dalam repair', quantity('repair_needed','repairing','waiting_parts'), 'quality'],
-    ['Siap dikirim', quantity('available'), 'transfers'],
-  ];
-  const pending = transfers.filter(row => row.status === 'in_transit');
-  const received = new Map();
-  for (const transfer of transfers) {
-    if (transfer.status !== 'received') continue;
-    received.set(transfer.destination_branch_id, (received.get(transfer.destination_branch_id) || 0) + 1);
+  const centralId = centralBranch()?.id || branchId;
+  const activeBranches = state.branches.filter(branch => branch.is_active);
+  const branchIds = activeBranches.map(branch => branch.id);
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const tomorrow = new Date(today); tomorrow.setDate(tomorrow.getDate() + 1);
+  const start = new Date(today); start.setDate(start.getDate() - selectedDays + 1);
+  const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
+  const abort = AbortSignal.timeout(15000);
+  const salesPromise = branchIds.length ? fetchAllRows(supabase.from('sales')
+    .select('total,branch_id,created_at')
+    .in('branch_id', branchIds).gte('created_at', start.toISOString()).lt('created_at', tomorrow.toISOString())
+    .order('created_at').abortSignal(abort)) : Promise.resolve([]);
+  const cashPromise = branchIds.length ? fetchAllRows(supabase.from('cash_transactions')
+    .select('branch_id,direction,amount,created_at').in('branch_id', branchIds)
+    .gte('created_at', monthStart.toISOString()).lt('created_at', tomorrow.toISOString()).abortSignal(abort)) : Promise.resolve([]);
+  const stockPromise = branchIds.length ? fetchAllRows(supabase.from('stock_items')
+    .select('branch_id,status,quantity,qc_stage,products!inner(category)').in('branch_id', branchIds)
+    .eq('products.category', 'Laptop')
+    .in('status', ['pending_qc','repair_needed','repairing','waiting_parts','available','awaiting_qc_handover'])
+    .abortSignal(abort)) : Promise.resolve([]);
+  const intakePromise = fetchAllRows(supabase.from('intake_batches').select('unit_count,products!inner(category)')
+    .eq('branch_id', centralId).eq('products.category', 'Laptop').gte('created_at', dayStart())
+    .lt('created_at', tomorrow.toISOString()).abortSignal(abort));
+  const [sales, cash, stock, intake] = await Promise.all([salesPromise, cashPromise, stockPromise, intakePromise]);
+  if (!page.isConnected || state.page !== 'dashboard' || state.branchId !== branchId || state.centralAdminDashboardRequestId !== requestId) return;
+
+  const dailySales = Array.from({ length: selectedDays }, (_, index) => {
+    const date = new Date(start); date.setDate(start.getDate() + index);
+    return { key: date.toLocaleDateString('sv-SE'), total: 0, count: 0 };
+  });
+  const dailyByKey = new Map(dailySales.map(row => [row.key, row]));
+  const salesByBranch = new Map(activeBranches.map(branch => [branch.id, { name: branch.name, total: 0, count: 0 }]));
+  let salesToday = 0, transactionsToday = 0;
+  for (const sale of sales) {
+    const created = new Date(sale.created_at);
+    const day = dailyByKey.get(created.toLocaleDateString('sv-SE'));
+    const total = Number(sale.total || 0);
+    if (day) { day.total += total; day.count += 1; }
+    if (created >= today && created < tomorrow) {
+      salesToday += total; transactionsToday += 1;
+      const branch = salesByBranch.get(sale.branch_id);
+      if (branch) { branch.total += total; branch.count += 1; }
+    }
   }
-  const financeByBranch=new Map(state.branches.map(branch=>[branch.id,{name:branch.name,income:0,expense:0,count:0}]));
-  ownerCash.forEach(entry=>{const row=financeByBranch.get(entry.branch_id)||{name:entry.branches?.name||branchName(entry.branch_id),income:0,expense:0,count:0};row[entry.direction]+=Number(entry.amount||0);row.count++;financeByBranch.set(entry.branch_id,row);});
-  const ownerCashIn=[...financeByBranch.values()].reduce((sum,row)=>sum+row.income,0),ownerCashOut=[...financeByBranch.values()].reduce((sum,row)=>sum+row.expense,0);
-  const unitCount = row => (row.stock_transfer_items || []).reduce((total, item) => total + Number(item.quantity), 0);
-  const ownerFinanceOverview=state.profile.role==='owner'?`<section class="panel table-panel owner-finance-overview"><div class="panel-head"><div><div class="panel-title">Keuangan bulan ini · semua cabang</div><div class="panel-sub">Ringkasan kas yang benar-benar masuk dan keluar · ${financeMonthStart.toLocaleDateString('id-ID',{month:'long',year:'numeric'})}</div></div><button type="button" class="btn" data-owner-finance-open="all">Buka detail keuangan</button></div><div class="owner-finance-totals"><div><span>Kas masuk</span><b>${money(ownerCashIn)}</b></div><div><span>Kas keluar</span><b>${money(ownerCashOut)}</b></div><div><span>Kas bersih</span><b>${money(ownerCashIn-ownerCashOut)}</b></div></div><div class="table-wrap"><table><thead><tr><th>CABANG</th><th>TRANSAKSI</th><th>KAS MASUK</th><th>KAS KELUAR</th><th>KAS BERSIH</th><th></th></tr></thead><tbody>${[...financeByBranch.entries()].map(([id,row])=>`<tr><td class="product-name">${esc(row.name)}</td><td>${row.count}</td><td>${money(row.income)}</td><td>${money(row.expense)}</td><td><b>${money(row.income-row.expense)}</b></td><td><button type="button" class="small-btn" data-owner-finance-open="${id}">Lihat transaksi</button></td></tr>`).join('')}<tr class="owner-sales-total"><td class="product-name">TOTAL SEMUA CABANG</td><td>${ownerCash.length}</td><td>${money(ownerCashIn)}</td><td>${money(ownerCashOut)}</td><td><b>${money(ownerCashIn-ownerCashOut)}</b></td><td><button type="button" class="small-btn" data-owner-finance-open="all">Semua transaksi</button></td></tr></tbody></table></div></section>`:'';
-  page.innerHTML = `${header('Operasional Cabang Pusat', 'Penerimaan, pemeriksaan, dan distribusi stok ke cabang penjualan.', '<button class="btn primary" data-open-transfer>Kirim ke cabang</button>')}
-    <section class="panel"><form id="central-unit-finder" class="finder-controls"><input id="central-unit-search" type="search" placeholder="Cari unit dengan barcode / QR label" aria-label="Cari unit berdasarkan barcode" required /><button class="btn" type="submit">Cari unit</button></form></section>
-    <section class="cards laptop-unit-summary">${cards.map(([label, count, action]) => `<button type="button" class="card unit-summary-button" data-central-page="${action}"><span class="card-label">${label}</span><span class="card-value">${count} <small>unit</small></span></button>`).join('')}</section>
-    <div class="notice">${quantity('awaiting_qc_handover')} unit dari alur lama masih menunggu cek akhir Admin Pusat, belum termasuk stok siap distribusi. <button class="small-btn" type="button" data-open-handover>Periksa unit</button></div>
-    ${canManage() ? ownerReferralSection : ''}
-    ${canSelectBranches() ? branchStockSection : ''}
-    ${canManage() ? bestSellingSection : ''}
-    ${ownerFinanceOverview}
-    <section class="panel table-panel"><div class="panel-head"><div><div class="panel-title">Distribusi per cabang</div><div class="panel-sub">Jumlah mutasi masuk ke setiap cabang</div></div></div><div class="table-wrap"><table><thead><tr><th>Cabang tujuan</th><th>Menunggu diterima</th><th>Sudah diterima</th></tr></thead><tbody>${state.branches.filter(branch => !branch.is_central).map(branch => `<tr><td>${esc(branch.name)}</td><td>${pending.filter(row => row.destination_branch_id === branch.id).length}</td><td>${received.get(branch.id) || 0}</td></tr>`).join('')}</tbody></table></div></section>
-    <section class="panel table-panel"><div class="panel-head"><div class="panel-title">Mutasi menunggu diterima</div></div><div class="table-wrap"><table><thead><tr><th>Nomor mutasi</th><th>Tujuan</th><th>Jumlah unit</th><th>Tanggal kirim</th></tr></thead><tbody>${pending.map(row => `<tr><td>${esc(row.transfer_number)}</td><td>${esc(branchName(row.destination_branch_id))}</td><td>${unitCount(row)}</td><td>${new Date(row.created_at).toLocaleString('id-ID')}</td></tr>`).join('') || '<tr><td colspan="4">Tidak ada mutasi dalam perjalanan.</td></tr>'}</tbody></table></div></section>`;
-  page.querySelector('#central-unit-finder').addEventListener('submit',event=>{event.preventDefault();openStockByBarcode(page.querySelector('#central-unit-search').value.trim());});
-  showOwnerBranchStock(page.querySelector('[data-owner-branch-stock]'));
-  showOwnerReferrals(page.querySelector('[data-owner-referrals]'));
-  showBestSellingProducts(page.querySelector('[data-best-selling]'));
-  page.querySelector('[data-open-transfer]').addEventListener('click', transferModal);
-  page.querySelector('[data-open-handover]').addEventListener('click', () => showPage('qc_new'));
-  page.querySelectorAll('[data-owner-finance-open]').forEach(button=>button.addEventListener('click',()=>{state.financeBranch=button.dataset.ownerFinanceOpen;state.financeView={name:'cash',direction:'all'};showPage('finance');}));
-  page.querySelectorAll('[data-central-page]').forEach(button => button.addEventListener('click', () => showPage(button.dataset.centralPage)));
+  const cashIn = cash.filter(row => row.direction === 'income').reduce((sum, row) => sum + Number(row.amount || 0), 0);
+  const cashOut = cash.filter(row => row.direction === 'expense').reduce((sum, row) => sum + Number(row.amount || 0), 0);
+  const qty = rows => rows.reduce((sum, row) => sum + Number(row.quantity || 0), 0);
+  const centralStock = stock.filter(row => row.branch_id === centralId);
+  const firstCheck = qty(centralStock.filter(row => row.status === 'pending_qc' && row.qc_stage !== 'final'));
+  const inRepair = qty(centralStock.filter(row => ['repair_needed','repairing','waiting_parts'].includes(row.status)));
+  const finalCheck = qty(centralStock.filter(row => row.status === 'awaiting_qc_handover' || (row.status === 'pending_qc' && row.qc_stage === 'final')));
+  const centralReady = qty(centralStock.filter(row => row.status === 'available'));
+  const readyTotal = qty(stock.filter(row => row.status === 'available'));
+  const processRows = [
+    ['Cek unit masuk', firstCheck, 'qc_workflow'],
+    ['Perbaikan / tambah part', inRepair, 'qc_workflow'],
+    ['Perlu cek akhir', finalCheck, 'qc_workflow'],
+    ['Siap didistribusikan dari Pusat', centralReady, 'inventory'],
+  ];
+  const processMax = Math.max(1, ...processRows.map(([, value]) => value));
+  const processMarkup = processRows.map(([label, value, target]) => `<button class="central-process-row" type="button" data-central-go="${target}"><span>${esc(label)}</span><i><em style="width:${Math.max(value ? 3 : 0, value / processMax * 100)}%"></em></i><b>${value.toLocaleString('id-ID')}</b></button>`).join('');
+  const sortedBranches = [...salesByBranch.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, 'id')).slice(0, 6);
+  const branchMax = Math.max(1, ...sortedBranches.map(row => row.total));
+  const branchSalesMarkup = sortedBranches.map((row, index) => `<div class="central-sales-branch-row"><span class="central-sales-rank">${String(index + 1).padStart(2, '0')}</span><div class="central-sales-branch-main"><div><b>${esc(row.name)}</b><small>${row.count} transaksi</small></div><i><em style="width:${Math.max(row.total ? 3 : 0, row.total / branchMax * 100)}%"></em></i></div><strong>${money(row.total)}</strong></div>`).join('');
+  const periodTotal = dailySales.reduce((sum, row) => sum + row.total, 0);
+  const rangeLabel = `${start.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })} – ${today.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}`;
+
+  page.innerHTML = `<section class="owner-dashboard central-admin-dashboard">
+    <header class="owner-dashboard-hero"><div><span class="owner-dashboard-kicker">DIGITAL LAPTOP JOMBANG · PUSAT</span><h1>Ringkasan Admin Pusat</h1><p>Angka penjualan dan kas seluruh cabang, serta antrean unit yang perlu ditangani di Pusat.</p></div><div class="owner-dashboard-date"><span>PERIODE GRAFIK</span><b>${rangeLabel}</b></div></header>
+    <div class="owner-kpi-grid"><article class="owner-kpi owner-kpi-primary"><span>Omzet semua cabang hari ini</span><b>${money(salesToday)}</b><small>${transactionsToday} transaksi · sesuai nilai nota</small><i aria-hidden="true">↗</i></article><article class="owner-kpi"><span>Unit laptop masuk hari ini</span><b>${intake.reduce((sum, row) => sum + Number(row.unit_count || 0), 0).toLocaleString('id-ID')} <small>unit</small></b><small>Penerimaan di Cabang Pusat</small><i aria-hidden="true">↓</i></article><article class="owner-kpi"><span>Kas bersih bulan ini</span><b>${money(cashIn - cashOut)}</b><small>Masuk ${money(cashIn)} · keluar ${money(cashOut)}</small><i aria-hidden="true">Rp</i></article><article class="owner-kpi"><span>Stok laptop siap jual</span><b>${readyTotal.toLocaleString('id-ID')} <small>unit</small></b><small>Seluruh cabang aktif</small><i aria-hidden="true">▤</i></article></div>
+    <section class="owner-dashboard-grid owner-dashboard-primary-grid"><article class="owner-chart-panel owner-sales-trend"><div class="owner-panel-heading"><div><span class="owner-panel-eyebrow">PENJUALAN SEMUA CABANG</span><h2>Tren omzet</h2><p>Nilai nota penjualan; laba retur dicatat pada laporan retur.</p></div><div class="owner-range-tabs" role="group" aria-label="Periode grafik penjualan">${[14,30,90].map(value => `<button type="button" data-central-range="${value}" aria-pressed="${selectedDays === value}">${value} hari</button>`).join('')}</div></div><div class="owner-chart-total"><b>${money(periodTotal)}</b><span>${dailySales.reduce((sum, row) => sum + row.count, 0)} transaksi</span></div>${ownerSalesTrendSvg(selectedDays, dailySales)}</article><article class="owner-chart-panel central-admin-branch-sales"><div class="owner-panel-heading"><div><span class="owner-panel-eyebrow">PERBANDINGAN CABANG</span><h2>Penjualan hari ini</h2><p>Cabang dengan omzet tertinggi hari ini.</p></div><button type="button" class="link-button" data-central-reports>Laporan →</button></div><div class="central-sales-branch-list">${branchSalesMarkup || '<div class="empty">Belum ada transaksi hari ini.</div>'}</div></article></section>
+    <section class="owner-dashboard-grid owner-dashboard-secondary-grid"><article class="owner-chart-panel central-process-panel"><div class="owner-panel-heading"><div><span class="owner-panel-eyebrow">ANTREAN CABANG PUSAT</span><h2>Proses laptop</h2><p>Jumlah unit per tahap, tidak termasuk sparepart.</p></div><button type="button" class="link-button" data-central-process>Kelola unit →</button></div><div class="central-process-list">${processMarkup}</div></article>${branchStockSection}</section>
+    <div class="owner-dashboard-note">Omzet cocok dengan nilai nota di Laporan. Kas mengikuti transaksi uang masuk/keluar dan sudah mencakup refund. Dampak laba retur terlihat pada bulan pengembalian di Laporan Return.</div>
+    <div class="central-dashboard-actions"><button type="button" class="btn primary" data-central-transfer>Kirim mutasi ke cabang</button><button type="button" class="btn" data-central-return>Lihat laporan return</button></div>
+  </section>`;
+  const allReadyStock = stock.filter(row => row.status === 'available' && Number(row.quantity || 0) > 0);
+  showOwnerBranchStock(page.querySelector('[data-owner-branch-stock]'), allReadyStock);
+  page.querySelectorAll('[data-central-range]').forEach(button => button.addEventListener('click', () => centralDashboardPage(page, Number(button.dataset.centralRange))));
+  page.querySelectorAll('[data-central-go]').forEach(button => button.addEventListener('click', () => showPage(button.dataset.centralGo)));
+  page.querySelector('[data-central-reports]')?.addEventListener('click', () => showPage('reports'));
+  page.querySelector('[data-central-process]')?.addEventListener('click', () => showPage('qc_workflow'));
+  page.querySelector('[data-central-transfer]')?.addEventListener('click', transferModal);
+  page.querySelector('[data-central-return]')?.addEventListener('click', () => showPage('return_reports'));
 }
 
 async function dashboardPage(page) {
@@ -1701,7 +1737,7 @@ async function receivingPage(page) {
   page.querySelectorAll('[data-print-batch]').forEach((button) => button.addEventListener('click', async () => {
     const printWindow = window.open('', '_blank', 'width=760,height=720');
     if (!printWindow) return toast('Izinkan pop-up untuk mencetak label.', true);
-    try { const { data, error } = await supabase.from('stock_items').select('barcode,supplier,quantity,suppliers(initials),products(name,sku,category)').eq('intake_batch_id', button.dataset.printBatch).order('created_at'); if (error) throw error; const labels=data||[];printBarcodeLabels(labels[0]?.products?.category==='Laptop'?labels:labels.slice(0,1), printWindow); } catch (error) { printWindow.close(); toast(error.message, true); }
+    try { const { data, error } = await supabase.from('stock_items').select('barcode,supplier,quantity,suppliers(initials),products(name,sku,category)').eq('intake_batch_id', button.dataset.printBatch).order('created_at'); if (error) throw error; const labels=data||[];await printBarcodeLabels(labels[0]?.products?.category==='Laptop'?labels:labels.slice(0,1), printWindow); } catch (error) { printWindow.close(); toast(error.message, true); }
   }));
   page.querySelectorAll('[data-edit-intake-unit], [data-delete-intake-unit]').forEach((button) => button.addEventListener('click', () => {
     const remove = Boolean(button.dataset.deleteIntakeUnit);
@@ -1721,7 +1757,7 @@ async function receivingPage(page) {
   page.querySelectorAll('[data-print-one]').forEach((button) => button.addEventListener('click', async () => {
     const printWindow = window.open('', '_blank', 'width=500,height=400');
     if (!printWindow) return toast('Izinkan pop-up untuk mencetak label.', true);
-    try { const { data, error } = await supabase.from('stock_items').select('barcode,supplier,suppliers(initials),products(name,sku,category)').eq('id', button.dataset.printOne).single(); if (error) throw error; printBarcodeLabels([data], printWindow); } catch (error) { printWindow.close(); toast(error.message, true); }
+    try { const { data, error } = await supabase.from('stock_items').select('barcode,supplier,suppliers(initials),products(name,sku,category)').eq('id', button.dataset.printOne).single(); if (error) throw error; await printBarcodeLabels([data], printWindow); } catch (error) { printWindow.close(); toast(error.message, true); }
   }));
   const intakeBody = page.querySelector('#intake-rows');
   const intakeRows = [...intakeBody.querySelectorAll('tr')];
@@ -1792,7 +1828,7 @@ function intakeBatchModal(products, suppliers, kind = 'Laptop') {
     const { data, error: itemError } = await supabase.from('stock_items').select('barcode,supplier,quantity,suppliers(initials),products(name,sku,category)').eq('intake_batch_id', batchId).order('created_at');
     if (itemError) { printWindow?.close(); throw itemError; }
     const labels=data||[],serialized=labels[0]?.products?.category==='Laptop',toPrint=serialized?labels:labels.slice(0,1);
-    if (printWindow) printBarcodeLabels(toPrint, printWindow); else toast('Stok tersimpan. Izinkan pop-up, lalu cetak label dari daftar batch.');
+    if (printWindow) await printBarcodeLabels(toPrint, printWindow); else toast('Stok tersimpan. Izinkan pop-up, lalu cetak label dari daftar batch.');
     const supplierLabel = form.get('supplier_pick') === '__new__' ? String(form.get('supplier_name') || '').trim() : host.querySelector(`select[name="supplier_pick"] option[value="${CSS.escape(form.get('supplier_pick'))}"]`)?.dataset.name;
     toast(serialized?`${labels.length} barcode unik laptop dibuat. Label supplier ${supplierLabel||'SUP'} siap dicetak.`:`${Number(labels[0]?.quantity||0)} unit sparepart masuk sebagai stok lot. Satu barcode lot dibuat; supplier ${supplierLabel||'SUP'}.`);
     await showPage(kind === 'Sparepart' ? 'parts_stock' : 'receiving');
@@ -1892,19 +1928,31 @@ function bulkLaptopIntakeModal(suppliers, wizard = false) {
   const supplierOptions = suppliers.map((supplier, index) => `<option value="${supplier.id}" data-name="${esc(supplier.name)}" data-phone="${esc(supplier.phone || '')}" ${index === 0 ? 'selected' : ''}>${esc(supplier.name)}${supplier.initials ? ` · ${esc(supplier.initials)}` : ''}</option>`).join('');
   const host = openModal(wizard ? 'Wizard · Input laptop borongan' : 'Input laptop borongan', wizard ? 'Langkah 1 dari 3 · Masukkan supplier dan jumlah. Setelah barcode dicetak, periksa setiap laptop satu per satu.' : 'Masukkan supplier dan jumlah laptop. Barcode unik dibuat untuk setiap unit; merek, spesifikasi, modal, dan kondisi dicatat Admin Pusat saat pemeriksaan.', `<input type="hidden" name="branch_id" value="${esc(centralBranch()?.id || state.branchId)}" />${wizard ? '<div class="notice full"><b>Alur wizard:</b> Input & cetak barcode → Admin memeriksa tiap unit → Jika ada kendala, Admin melakukan perbaikan dan meloloskan unit ke stok siap jual / mutasi.</div>' : ''}<div class="form-grid"><div class="field full"><label>Supplier</label><select name="supplier_pick"><option value="__new__">＋ Supplier baru</option>${supplierOptions}</select></div><div class="new-supplier-fields form-grid full"><div class="field"><label>Nama supplier</label><input name="supplier_name" placeholder="Nama supplier" required /></div><div class="field"><label>Nomor telepon</label><input name="supplier_phone" placeholder="Opsional" /></div></div><div class="field"><label>Jumlah laptop</label><input name="quantity" type="number" min="1" max="500" value="1" required /><small class="field-hint">Satu barcode unik untuk setiap laptop, termasuk jika merek dan modelnya berbeda.</small></div></div><div class="notice" style="margin-top:12px">Pembelian dicatat sebagai tunai. Tidak ada hutang supplier. Modal tiap unit dicatat Admin Pusat pada pemeriksaan.</div>`, async (form) => {
     const printWindow = window.open('', '_blank', 'width=760,height=720');
+    if (printWindow) writeBarcodeWindowMessage(printWindow, 'Menyiapkan barcode', 'Penerimaan sedang disimpan. Barcode per laptop akan tampil sebentar lagi.');
     const selected = form.get('supplier_pick');
     const supplier = selected === '__new__' ? String(form.get('supplier_name') || '').trim() : host.querySelector(`select[name="supplier_pick"] option[value="${CSS.escape(selected)}"]`)?.dataset.name || '';
     const phone = selected === '__new__' ? String(form.get('supplier_phone') || '').trim() : host.querySelector(`select[name="supplier_pick"] option[value="${CSS.escape(selected)}"]`)?.dataset.phone || '';
     if (!supplier) { printWindow?.close(); throw new Error('Supplier wajib dipilih atau dibuat.'); }
+    const expectedQuantity = Number(form.get('quantity'));
     const { data: batchId, error } = await supabase.rpc('receive_bulk_laptop_batch', {
-      _branch_id: form.get('branch_id'), _supplier_name: supplier, _supplier_phone: phone, _quantity: Number(form.get('quantity')),
+      _branch_id: form.get('branch_id'), _supplier_name: supplier, _supplier_phone: phone, _quantity: expectedQuantity,
     });
     if (error) { printWindow?.close(); throw error; }
     const { data, error: itemError } = await supabase.from('stock_items').select('barcode,supplier,quantity,suppliers(initials),products(name,sku,category)').eq('intake_batch_id', batchId).order('created_at');
-    if (itemError) { printWindow?.close(); throw itemError; }
-    if (printWindow) printBarcodeLabels(data || [], printWindow);
-    else toast('Penerimaan tersimpan. Izinkan pop-up, lalu cetak barcode dari riwayat penerimaan.');
-    toast(`${Number(form.get('quantity'))} barcode laptop dibuat untuk supplier ${supplier}.`);
+    if (itemError) {
+      writeBarcodeWindowMessage(printWindow, 'Barcode belum dapat dimuat', 'Penerimaan sudah tersimpan. Tutup jendela ini, lalu buka riwayat penerimaan dan pilih Cetak barcode untuk mencoba lagi.', true);
+      toast(`Penerimaan ${expectedQuantity} unit tersimpan, tetapi daftar barcode gagal dimuat. Jangan input ulang; cetak ulang dari riwayat penerimaan.`, true);
+    } else if (!printWindow) {
+      toast(`Penerimaan ${expectedQuantity} unit tersimpan. Pop-up diblokir; cetak barcode dari riwayat penerimaan.`, true);
+    } else {
+      const labels = data || [];
+      const printed = await printBarcodeLabels(labels, printWindow);
+      if (printed && labels.length !== expectedQuantity) {
+        toast(`Penerimaan ${expectedQuantity} unit tersimpan; ${labels.length} dari ${expectedQuantity} label termuat. Cetak ulang dari riwayat untuk memastikan semua barcode tercetak.`, true);
+      } else if (printed) {
+        toast(`${labels.length} barcode unik laptop dibuat untuk supplier ${supplier}.`);
+      }
+    }
     setQcWizardBatch(wizard ? batchId : '');
     await showPage(wizard ? 'qc_new' : 'receiving');
   }, 'Simpan & cetak barcode');
@@ -1918,24 +1966,53 @@ function bulkLaptopIntakeModal(suppliers, wizard = false) {
   syncSupplier();
 }
 
+function writeBarcodeWindowMessage(printable, title, message, error = false) {
+  if (!printable) return;
+  try {
+    printable.document.open();
+    printable.document.write(`<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f1f6f2;color:#173b2b;font:15px Arial,sans-serif}.message{max-width:520px;margin:24px;padding:28px;border:1px solid #d6e6da;border-radius:16px;background:#fff;box-shadow:0 12px 35px #173b2b12}.message h1{margin:0 0 10px;font-size:20px}.message p{margin:0;color:#65766b;line-height:1.6}.message.error{border-top:4px solid #b84b36}</style><main class="message${error ? ' error' : ''}"><h1>${esc(title)}</h1><p>${esc(message)}</p></main></html>`);
+    printable.document.close();
+  } catch {}
+}
+
 async function printBarcodeLabels(items, printable = null) {
   if (!printable) printable = window.open('', '_blank', 'width=980,height=820');
-  if (!printable) return toast('Izinkan pop-up untuk membuka pratinjau barcode.', true);
+  if (!printable) { toast('Izinkan pop-up untuk membuka pratinjau barcode.', true); return false; }
+  if (!items?.length) {
+    writeBarcodeWindowMessage(printable, 'Barcode belum ditemukan', 'Data penerimaan tersimpan, tetapi daftar barcode belum berhasil dimuat. Tutup jendela ini lalu cetak ulang dari riwayat penerimaan.', true);
+    toast('Data barcode belum berhasil dimuat. Cetak ulang dari riwayat penerimaan.', true);
+    return false;
+  }
+  writeBarcodeWindowMessage(printable, 'Menyiapkan barcode', `Sedang membuat ${items.length} label barcode. Jendela ini akan menampilkan pratinjau setelah selesai.`);
   let JsBarcode, QRCode;
   try { [{ default: JsBarcode }, { default: QRCode }] = await Promise.all([import('jsbarcode'), import('qrcode')]); }
-  catch { printable.close(); return toast('Modul cetak barcode gagal dimuat. Coba lagi.', true); }
-  const labels = (await Promise.all(items.map(async (item) => {
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    JsBarcode(svg, item.barcode, { format: 'CODE128', displayValue: false, font: 'Arial', fontSize: 9, height: 64, margin: 12, lineColor: '#000000', background: '#ffffff' });
-    const supplier = barcodeSupplierInitials(item);
-    const qr = await QRCode.toString(item.barcode, { type: 'svg', errorCorrectionLevel: 'M', margin: 4 });
-    const codeLines = String(item.barcode).match(/.{1,9}/g) || [];
-    return `<article class="label"><div class="linear-label"><strong>DL${supplier ? ` · ${esc(supplier)}` : ''}</strong>${svg.outerHTML}<small class="barcode-value">${esc(item.barcode)}</small></div><div class="qr-label"><div class="unit-qr">${qr}</div><div class="qr-label-text"><strong>DL${supplier ? ` · ${esc(supplier)}` : ''}</strong><small class="barcode-value" aria-label="${esc(item.barcode)}">${codeLines.map(line=>`<span>${esc(line)}</span>`).join('')}</small></div></div></article>`;
-  }))).join('');
+  catch (error) {
+    writeBarcodeWindowMessage(printable, 'Pratinjau barcode gagal', error.message || 'Modul cetak barcode gagal dimuat. Cetak ulang dari riwayat penerimaan.', true);
+    toast('Modul cetak barcode gagal dimuat. Penerimaan tetap tersimpan; cetak ulang dari riwayat.', true);
+    return false;
+  }
+  let labels;
+  try {
+    labels = (await Promise.all(items.map(async (item) => {
+      if (!item.barcode) throw new Error('Ada unit penerimaan tanpa kode barcode.');
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      JsBarcode(svg, item.barcode, { format: 'CODE128', displayValue: false, font: 'Arial', fontSize: 9, height: 64, margin: 12, lineColor: '#000000', background: '#ffffff' });
+      const supplier = barcodeSupplierInitials(item);
+      const qr = await QRCode.toString(item.barcode, { type: 'svg', errorCorrectionLevel: 'M', margin: 4 });
+      const codeLines = String(item.barcode).match(/.{1,9}/g) || [];
+      return `<article class="label"><div class="linear-label"><strong>DL${supplier ? ` · ${esc(supplier)}` : ''}</strong>${svg.outerHTML}<small class="barcode-value">${esc(item.barcode)}</small></div><div class="qr-label"><div class="unit-qr">${qr}</div><div class="qr-label-text"><strong>DL${supplier ? ` · ${esc(supplier)}` : ''}</strong><small class="barcode-value" aria-label="${esc(item.barcode)}">${codeLines.map(line=>`<span>${esc(line)}</span>`).join('')}</small></div></div></article>`;
+    }))).join('');
+  } catch (error) {
+    writeBarcodeWindowMessage(printable, 'Pratinjau barcode gagal', error.message || 'Label barcode gagal dibuat. Cetak ulang dari riwayat penerimaan.', true);
+    toast('Label barcode gagal dibuat. Penerimaan tetap tersimpan; cetak ulang dari riwayat.', true);
+    return false;
+  }
   let prefs = {};
   try { prefs = JSON.parse(localStorage.getItem('digi-label-settings')) || {}; } catch {}
   const isLaptopBatch=items.every((item)=>item.products?.category==='Laptop');
-  printable.document.write(`<!doctype html><html><head><meta charset="utf-8">${printViewport}<title>Pratinjau barcode Digi-Laptop</title><style>
+  try {
+    printable.document.open();
+    printable.document.write(`<!doctype html><html><head><meta charset="utf-8">${printViewport}<title>Pratinjau barcode Digi-Laptop</title><style>
     *{box-sizing:border-box}body{font:14px Arial;color:#17201b;margin:0;background:#eef2ee}.toolbar{position:sticky;top:0;z-index:2;background:#fff;border-bottom:1px solid #ccd5cd;padding:14px 20px;display:flex;gap:12px;align-items:end;flex-wrap:wrap}.toolbar label{display:grid;gap:5px;font-size:12px}.toolbar input,.toolbar select,.toolbar button{height:36px;border:1px solid #aebcaf;border-radius:0;padding:0 9px;background:white}.toolbar button{background:#075c37;color:white;font-weight:bold;padding:0 16px;cursor:pointer}.toolbar .count{margin-right:auto;font-weight:bold}.sheets{padding:18px;overflow-x:auto;display:grid;justify-items:center;gap:18px}.sheet{background:white;box-shadow:0 3px 16px #0002;padding:8mm;display:grid;grid-template-columns:repeat(var(--cols),var(--lw));grid-auto-rows:var(--lh);gap:3mm;align-content:start;justify-content:start;overflow:hidden}.label{border:1px solid #59655d;padding:1mm;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;text-align:center;break-inside:avoid;overflow:hidden}.label strong{font-size:8px;line-height:1;letter-spacing:.04em}.label span{font-size:8px;margin-top:2px}.label svg{width:100%;height:var(--barcode-h);max-height:75%;margin:0}.label small{font-size:7px}.label .barcode-value{font-size:8px;line-height:1.1;font-weight:700;letter-spacing:.03em;white-space:nowrap}.status{font-size:12px;color:#66756a}@media screen and (max-width:760px){.sheets{justify-items:start}}@media print{body{background:#fff}.toolbar,.status{display:none!important}.sheets{padding:0;gap:0;overflow:visible}.sheet{box-shadow:none;margin:0;break-after:page;page-break-after:always}.sheet:last-child{break-after:auto;page-break-after:auto}}
       .toolbar [hidden]{display:none}.roll-settings{display:flex;gap:8px;flex-wrap:wrap}.roll-settings input{width:76px}
     .sheet.roll{padding:var(--roll-top) 0 0 var(--roll-left);gap:0 var(--roll-gap)}
@@ -2025,7 +2102,13 @@ async function printBarcodeLabels(items, printable = null) {
   ['label-kind','paper','lw','lh','cols',...rollFields].forEach(id => $(id).addEventListener('input', layout));
   $('print').onclick = () => window.print();
   layout();</script></body></html>`);
-  printable.document.close();
+    printable.document.close();
+    return true;
+  } catch (error) {
+    writeBarcodeWindowMessage(printable, 'Pratinjau barcode gagal', error.message || 'Jendela pratinjau tidak dapat ditampilkan. Cetak ulang dari riwayat penerimaan.', true);
+    toast('Jendela pratinjau barcode gagal ditampilkan. Penerimaan tetap tersimpan.', true);
+    return false;
+  }
 }
 
 function barcodeSupplierInitials(item) {
@@ -2491,7 +2574,7 @@ async function inventoryPage(page) {
       const { data, error } = await supabase.from('stock_items').select('barcode,supplier,quantity,serial_number,products(name,sku,category)').eq('opening_batch_id', button.dataset.printOpening).order('created_at');
       if (error) throw error;
       if (!data?.length) throw new Error('Unit untuk batch stok awal ini tidak ditemukan.');
-      printBarcodeLabels(data.map((item) => ({ ...item, supplier: item.supplier || 'Stok awal' })), printWindow);
+      await printBarcodeLabels(data.map((item) => ({ ...item, supplier: item.supplier || 'Stok awal' })), printWindow);
     } catch (error) { printWindow.close(); toast(error.message || 'Label stok awal gagal dimuat.', true); }
   }));
   page.querySelectorAll('[data-withdraw-stock-unit]').forEach((button) => button.addEventListener('click', () => {
@@ -2982,11 +3065,11 @@ function openingStockModal(products, batch = null) {
     });
     if (error) { printWindow?.close(); throw new Error(isNewProduct ? `Produk berhasil ditambahkan ke katalog, tetapi pencatatan stok awal gagal: ${error.message}` : error.message); }
     const labels = (data?.items || []).map((item) => ({ ...item, supplier: 'Stok awal', products: product }));
-    if (printWindow) printBarcodeLabels(labels, printWindow);
+    const previewReady = printWindow ? await printBarcodeLabels(labels, printWindow) : false;
     if (batch) toast('Koreksi stok awal tersimpan. Gunakan barcode baru untuk batch ini.');
     else toast(product.category.toLowerCase() === 'laptop'
-      ? `${labels.length} unit stok awal tercatat siap jual${printWindow ? ' · pratinjau barcode dibuka' : ' · izinkan pop-up untuk cetak barcode'}.`
-      : `${quantity} unit stok awal tercatat siap dijual${printWindow ? ' · pratinjau barcode lot dibuka' : ' · barcode bisa dicetak dari tabel stok'}.`);
+      ? `${labels.length} unit stok awal tercatat siap jual${previewReady ? ' · pratinjau barcode dibuka' : ' · barcode bisa dicetak dari tabel stok'}.`
+      : `${quantity} unit stok awal tercatat siap dijual${previewReady ? ' · pratinjau barcode lot dibuka' : ' · barcode bisa dicetak dari tabel stok'}.`);
     if (isNewProduct) toast('Produk baru otomatis tersimpan di katalog Produk & stok.');
     await showPage('inventory');
   }, 'Simpan stok awal & cetak barcode');
@@ -3229,7 +3312,7 @@ async function printBarcode(value, printable) {
   try {
     const { data, error } = await supabase.from('stock_items').select('barcode,supplier,suppliers(initials),quantity,products(name,sku,category)').eq('barcode', value).single();
     if (error) throw error;
-    printBarcodeLabels([data], printable);
+    await printBarcodeLabels([data], printable);
   } catch (error) { printable?.close(); toast(error.message || 'Data barcode gagal dimuat.', true); }
 }
 
@@ -4922,7 +5005,7 @@ async function branchesPage(page) {
   page.innerHTML = `${header('Pengaturan Aplikasi', 'Kelola identitas toko, cabang, operator, printer, dan cadangan data.', canManage() ? '<button class="btn" id="new-branch">＋ Cabang</button><button class="btn primary" id="add-team-member">＋ Tambah akun</button>' : '')}<section class="panel" style="margin-bottom:14px;padding:16px"><div class="panel-head"><div><div class="panel-title">Identitas toko untuk nota</div><div class="panel-sub">Informasi ini dipakai sebagai identitas default pada nota transaksi.</div></div><button class="btn primary" id="save-store-settings">Simpan identitas</button></div><div class="form-grid"><div class="field"><label>Nama toko</label><input id="store-name" value="${esc(state.organization.name||'')}" /></div><div class="field"><label>Nomor telepon</label><input id="store-phone" value="${esc(state.organization.phone||'')}" /></div><div class="field full"><label>Alamat toko</label><input id="store-address" value="${esc(state.organization.address||'')}" /></div></div><div class="form-grid" style="margin-top:14px"><div class="panel" style="padding:14px"><b>Printer barcode & nota</b><p class="field-hint">Simpan preferensi ukuran label di perangkat ini. Printer dipilih dan dipasangkan lewat pengaturan Windows, lalu dipilih pada dialog cetak.</p><button class="btn" id="printer-test">Pengaturan printer</button> <button class="btn" id="label-settings">Atur ukuran & pratinjau barcode</button></div><div class="panel" style="padding:14px"><b>Cadangan dan pemulihan data</b><p class="field-hint">Versi terbaru mencakup stok awal, penerimaan, servis, penjualan, keuangan, serta mutasi antar cabang. Foto dan lampiran tetap berupa tautan metadata, bukan salinan file. Pemulihan hanya ke organisasi ini dan menggabungkan data tanpa menghapus catatan yang sudah ada.</p><button class="btn" id="backup-download">Unduh cadangan</button> <label class="btn">Pulihkan cadangan<input id="backup-upload" type="file" accept="application/json,.json" hidden /></label></div></div></section><section class="panel" style="margin-bottom:14px;padding:16px"><div class="panel-head"><div><div class="panel-title">Akun pemilik</div><div class="panel-sub">Email admin utama: admin@digital.laptop</div></div></div><form id="owner-account-form" class="form-grid"><div class="field"><label>Email admin (tetap)</label><input name="email" type="email" value="admin@digital.laptop" readonly autocomplete="email" /></div><div class="field"><label>Password baru (opsional)</label><input name="password" type="password" minlength="8" autocomplete="new-password" placeholder="Minimal 8 karakter" /></div><div class="field full"><button class="btn primary" type="submit">Simpan email admin & password</button></div></form><p class="field-hint">Email admin ditetapkan ke admin@digital.laptop dan diterapkan langsung tanpa konfirmasi email. Isi password baru untuk menggantinya; kosongkan jika tidak ingin mengubah password.</p></section><div class="settings-stack"><section class="panel table-panel"><div class="panel-head"><div><div class="panel-title">Cabang toko</div><div class="panel-sub">Cabang tersedia untuk pemilik dan operator terdaftar</div></div></div><div class="table-wrap"><table><thead><tr><th>NAMA CABANG</th><th>KOTA</th><th>ALAMAT</th><th>STATUS</th><th>AKSI</th></tr></thead><tbody>${state.branches.map((branch) => `<tr><td class="product-name">${esc(branch.name)}</td><td>${esc(branch.city || '—')}</td><td>${esc(branch.address || '—')}</td><td><span class="pill">Aktif</span></td><td><button type="button" class="small-btn" data-edit-branch="${branch.id}">Edit</button> <button type="button" class="small-btn" data-delete-branch="${branch.id}">Hapus</button></td></tr>`).join('') || '<tr><td colspan="5">Belum ada cabang.</td></tr>'}</tbody></table></div></section><section class="panel table-panel"><div class="panel-head"><div><div class="panel-title">Anggota tim</div><div class="panel-sub">Setiap anggota hanya melihat data operasional cabangnya.</div></div></div><div class="table-wrap"><table class="team-table"><thead><tr><th>NAMA / EMAIL</th><th>ROLE</th><th>CABANG</th><th>AKSI</th></tr></thead><tbody>${users.map((user) => `<tr><td class="product-name">${esc(user.full_name || '—')}<div class="field-hint">${esc(user.email || 'Email tidak tersedia')}</div></td><td><span class="pill ${user.role === 'owner' ? 'blue' : ''}">${staffRoleLabel(user.role)}</span></td><td>${esc(branchName(user.branch_id))}</td><td>${user.role === 'owner' ? '<span class="field-hint">Atur dari kartu akun pemilik</span>' : `<button class="small-btn" data-edit-team-user="${user.id}">Edit</button> <button class="small-btn" data-delete-team-user="${user.id}">Hapus</button>`}</td></tr>`).join('') || '<tr><td colspan="4"><div class="empty">Belum ada akun operator atau QC.</div></td></tr>'}</tbody></table></div></section></div>`;
   page.querySelector('#save-store-settings')?.addEventListener('click',async()=>{const button=page.querySelector('#save-store-settings');button.disabled=true;try{const result=await supabase.from('organizations').update({name:page.querySelector('#store-name').value.trim(),phone:page.querySelector('#store-phone').value.trim(),address:page.querySelector('#store-address').value.trim()}).eq('id',state.organization.id);if(result.error)throw result.error;state.organization={...state.organization,name:page.querySelector('#store-name').value.trim(),phone:page.querySelector('#store-phone').value.trim(),address:page.querySelector('#store-address').value.trim()};document.querySelector('.crumb').firstChild.textContent=state.organization.name+' / ';toast('Identitas toko disimpan.')}catch(error){toast(error.message,true)}finally{button.disabled=false}});
   page.querySelector('#owner-account-form')?.addEventListener('submit', async (event) => { event.preventDefault(); const form = event.currentTarget; const values = new FormData(form); const email = 'admin@digital.laptop'; const password = String(values.get('password')); if (email === String(state.user.email || '').toLowerCase() && !password) return toast('Email admin sudah tetap dan tidak ada password baru yang dimasukkan.', true); const button = form.querySelector('button[type="submit"]'); button.disabled = true; try { await teamAdminRequest({ action: 'update-owner-account', email, password }); state.user = { ...state.user, email }; toast('Email dan password akun pemilik berhasil diperbarui langsung.'); form.reset(); await showPage('branches'); } catch (error) { toast(error.message || 'Tidak bisa memperbarui akun pemilik.', true); } finally { button.disabled = false; } });
-  page.querySelector('#label-settings')?.addEventListener('click',()=>printBarcodeLabels([{barcode:'DL-TEST-000001',supplier:'Contoh supplier',products:{name:'Laptop contoh',sku:'DL-TEST',category:'Laptop'}}]));
+  page.querySelector('#label-settings')?.addEventListener('click',async()=>printBarcodeLabels([{barcode:'DL-TEST-000001',supplier:'Contoh supplier',products:{name:'Laptop contoh',sku:'DL-TEST',category:'Laptop'}}]));
   page.querySelector('#printer-test')?.addEventListener('click', printerSettings);
   page.querySelector('#backup-download')?.addEventListener('click',async()=>{const btn=page.querySelector('#backup-download');btn.disabled=true;try{const names=['branches','products','suppliers','customers','intake_batches','stock_opening_batches','stock_items','stock_repairs','stock_repair_parts','sales','sale_items','stock_transfers','stock_transfer_items','service_tickets','service_parts','cash_transactions','stock_movements','warranty_claims'];const data={format:'digi-laptop-backup',version:2,organization_id:state.organization.id,organization:{name:state.organization.name,phone:state.organization.phone,address:state.organization.address},created_at:new Date().toISOString(),tables:{}};for(const name of names){let query=supabase.from(name).select('*');if(name==='sale_items'){const ids=(data.tables.sales||[]).map(r=>r.id);data.tables[name]=ids.length?await fetchAllRows(supabase.from(name).select('*').in('sale_id',ids)):[];continue}if(name==='stock_repair_parts'){const ids=(data.tables.stock_repairs||[]).map(r=>r.id);data.tables[name]=ids.length?await fetchAllRows(supabase.from(name).select('*').in('repair_id',ids)):[];continue}try{data.tables[name]=await fetchAllRows(query.eq('organization_id',state.organization.id))}catch(error){throw new Error(`${name}: ${error.message}`)}}const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.download=`digi-laptop-backup-${new Date().toISOString().slice(0,10)}.json`;a.click();URL.revokeObjectURL(a.href);toast('Cadangan operasional berhasil diunduh.')}catch(error){toast(`Cadangan gagal dibuat: ${error.message}`,true)}finally{btn.disabled=false}});
   page.querySelector('#backup-upload')?.addEventListener('change',async(event)=>{const file=event.target.files?.[0];if(!file)return;try{const backup=JSON.parse(await file.text());if(backup.format!=='digi-laptop-backup'||![1,2].includes(backup.version)||backup.organization_id!==state.organization.id)throw new Error('File bukan cadangan Digi-Laptop untuk organisasi ini.');const {data,error}=await supabase.rpc('restore_digi_laptop_backup',{_backup:backup});if(error)throw new Error(error.message);toast(`${Number(data)||0} baris dipulihkan. Data digabung tanpa menghapus catatan yang sudah ada.`);await afterAuth()}catch(error){toast(`Pemulihan berhenti: ${error.message}`,true)}finally{event.target.value=''}});

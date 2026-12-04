@@ -2264,8 +2264,29 @@ body:has(.modal-backdrop, dialog[open], .prayer-panel:not([hidden])) .guardian-w
 .owner-dashboard-quick > button b { font-size: 11px; }
 .owner-dashboard-quick > button > span { color: #849188; }
 .owner-dashboard-note { padding: 10px 13px; border-left: 3px solid #d4a540; background: #faf8f0; color: #6e705f; font-size: 10px; line-height: 1.5; }
+.central-admin-dashboard .owner-dashboard-hero { min-height: 120px; }
+.central-admin-dashboard .owner-dashboard-secondary-grid { align-items: stretch; }
+.central-admin-dashboard .owner-branch-stock { margin: 0; }
+.central-admin-dashboard .owner-branch-stock h2 { margin: 0 0 10px; font-size: 16px; }
+.central-process-list,.central-sales-branch-list { display: grid; gap: 14px; margin-top: 18px; }
+.central-process-row { display: grid; grid-template-columns: minmax(125px,1fr) minmax(55px,1.15fr) 34px; align-items: center; gap: 10px; width: 100%; padding: 0; border: 0; background: transparent; color: #506459; font: inherit; text-align: left; cursor: pointer; }
+.central-process-row > span { font-size: 10px; }
+.central-process-row > i,.central-sales-branch-main > i { display: block; height: 8px; overflow: hidden; border-radius: 99px; background: #e9f0eb; }
+.central-process-row > i em,.central-sales-branch-main > i em { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg,#168052,#70c897); transition: width .25s ease; }
+.central-process-row > b { color: #213c2e; font-size: 12px; text-align: right; }
+.central-process-row:hover > span,.central-process-row:focus-visible > span { color: #08784c; text-decoration: underline; text-underline-offset: 3px; }
+.central-sales-branch-row { display: grid; grid-template-columns: 22px minmax(0,1fr) minmax(88px,auto); align-items: center; gap: 9px; min-width: 0; }
+.central-sales-rank { color: #a0afa4; font-size: 10px; font-weight: 800; }
+.central-sales-branch-main { min-width: 0; }
+.central-sales-branch-main > div { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.central-sales-branch-main b { overflow: hidden; color: #30463a; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.central-sales-branch-main small { flex: 0 0 auto; color: #87958c; font-size: 9px; }
+.central-sales-branch-main > i { height: 6px; margin-top: 6px; }
+.central-sales-branch-row > strong { color: #365344; font-size: 10px; text-align: right; white-space: nowrap; }
+.central-dashboard-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 @media (max-width: 1060px) { .owner-kpi-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } .owner-dashboard-primary-grid { grid-template-columns: minmax(0,1.2fr) minmax(280px,1fr); } }
 @media (max-width: 760px) { .owner-dashboard { gap: 12px; } .owner-dashboard-hero { align-items: flex-start; flex-direction: column; padding: 20px; } .owner-dashboard-date { white-space: normal; } .owner-dashboard-primary-grid,.owner-dashboard-secondary-grid,.owner-dashboard-bottom-grid { grid-template-columns: 1fr; } .owner-chart-panel,.owner-dashboard-quick { padding: 15px; } .owner-panel-heading { flex-direction: column; } .owner-range-tabs { align-self: stretch; } .owner-range-tabs button { flex: 1; } .owner-chart-total { margin-top: 13px; } .owner-brand-donut-wrap { justify-content: space-around; } }
+@media (max-width: 520px) { .central-process-row { grid-template-columns: minmax(105px,.95fr) minmax(45px,1fr) 28px; gap: 7px; } .central-process-row > span { font-size: 9px; } .central-sales-branch-row { grid-template-columns: 18px minmax(0,1fr) 78px; gap: 7px; } .central-sales-branch-row > strong { font-size: 9px; } .central-admin-dashboard .owner-dashboard-date { width: 100%; } }
 @media (max-width: 440px) { .owner-kpi-grid { gap: 8px; } .owner-kpi { gap: 7px; padding: 13px 11px; } .owner-kpi > b { font-size: 17px; } .owner-kpi > span { max-width: 100px; line-height: 1.4; } .owner-kpi > small { font-size: 9px; line-height: 1.35; } .owner-kpi > i { top: 9px; right: 9px; width: 24px; height: 24px; } .owner-brand-donut-wrap { gap: 9px; } .owner-brand-donut { flex-basis: 118px; width: 118px; } .owner-brand-legend li { font-size: 9px; } .owner-stock-row { grid-template-columns: 85px minmax(40px,1fr) 24px; gap: 6px; } }
 
 /* Premium glass shell: visual-only treatment for navigation and workspace header. */
