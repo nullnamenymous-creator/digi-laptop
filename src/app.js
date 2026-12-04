@@ -41,17 +41,17 @@ const canEditProducts = () => canManage() || isCentralAdmin();
 const readyStockLabel = () => atCentral() ? 'Siap didistribusikan' : 'Siap jual';
 const rolePages = () => {
   const role = state.profile?.role;
-  if (role === 'central_admin') return ['dashboard', 'orders', 'inventory', 'transfers', 'reports', 'return_reports', ...(atCentral() ? ['receiving', 'qc_workflow', 'parts_stock'] : [])];
+  if (role === 'central_admin') return ['dashboard', 'orders', 'inventory', 'transfers', 'reports', 'return_reports', ...(atCentral() ? ['receiving', 'qc_workflow', 'parts_stock', 'scrap_warehouse'] : [])];
   if (role === 'investor') return ['inventory','reports'];
   if (role === 'technician') return ['service'];
-  if (role === 'owner') return ['dashboard','orders','inventory','transfers','service','warranty','contacts','finance','reports','return_reports','branches', ...(atCentral() ? ['receiving','qc_workflow','parts_stock'] : [])];
+  if (role === 'owner') return ['dashboard','orders','inventory','transfers','service','warranty','contacts','finance','reports','return_reports','branches', ...(atCentral() ? ['receiving','qc_workflow','parts_stock','scrap_warehouse'] : [])];
   if (role === 'operator' && atCentral()) return ['dashboard','inventory','service','warranty','contacts','reports'];
   return ['dashboard','inventory','transfers', ...(role === 'operator' ? ['orders','cashier'] : []), 'service','warranty', ...(role === 'operator' ? ['contacts'] : []), 'reports', ...(atCentral() ? ['receiving'] : [])];
 };
 const canTechnician = () => state.profile?.role === 'technician';
 const statusText = { received: 'Diterima', diagnosing: 'Diagnosa', waiting_approval: 'Menunggu persetujuan', waiting_parts: 'Menunggu sparepart', repairing: 'Sedang dikerjakan', ready: 'Siap diambil', handed_over: 'Diserahkan', cancelled: 'Dibatalkan' };
 const stockStatusText = { awaiting_qc_handover: 'Menunggu cek akhir Admin Pusat', reserved_online: 'Dipesan online', withdrawn: 'Dikeluarkan lewat koreksi', pending_qc: 'Menunggu QC', repair_needed: 'Perlu repair', repairing: 'Sedang repair', waiting_parts: 'Menunggu sparepart', available: 'Tersedia', not_sellable: 'Karantina / retur', scrap: 'Scrap / kanibal', sold: 'Terjual', used_for_service: 'Terpakai servis', transferred: 'Dipindahkan' };
-const pages = { orders: ['Pesanan online', '▣'], dashboard: ['Dashboard', '▦'], receiving: ['Penerimaan & barcode', '▤'], qc_workflow: ['Proses laptop', '⌁'], qc_service: ['Perbaikan unit', '⌁'], quality: ['Riwayat pemeriksaan', '⌁'], qc_handover: ['Cek unit lama', '▣'], qc_new: ['Cek unit masuk', '▤'], qc_archive: ['Arsip uji coba', '▤'], qc_parts: ['Unit perlu part', '▧'], qc_repair: ['Perbaikan unit', '⌁'], qc_scrap: ['Scrap / kanibal', '▣'], qc_dispatch: ['Unit perlu cek akhir', '⇄'], parts_stock: ['Sparepart Pusat', '▧'], inventory: ['Produk & stok', '▧'], transfers: ['Mutasi stok', '⇄'], cashier: ['Kasir', '▣'], service: ['Servis pelanggan', '⌁'], warranty: ['Garansi', '◈'], contacts: ['Pelanggan & supplier', '♙'], finance: ['Keuangan', 'Rp'], reports: ['Laporan', '▥'], return_reports: ['Laporan Return', '↩'], branches: ['Pengaturan Aplikasi', '⌂'] };
+const pages = { orders: ['Pesanan online', '▣'], dashboard: ['Dashboard', '▦'], receiving: ['Penerimaan & barcode', '▤'], qc_workflow: ['Proses laptop', '⌁'], qc_service: ['Perbaikan unit', '⌁'], quality: ['Riwayat pemeriksaan', '⌁'], qc_handover: ['Cek unit lama', '▣'], qc_new: ['Cek unit masuk', '▤'], qc_archive: ['Arsip uji coba', '▤'], qc_parts: ['Unit perlu part', '▧'], qc_repair: ['Perbaikan unit', '⌁'], qc_scrap: ['Scrap / kanibal', '▣'], scrap_warehouse: ['Gudang Scrap Laptop', '▣'], qc_dispatch: ['Unit perlu cek akhir', '⇄'], parts_stock: ['Sparepart Pusat', '▧'], inventory: ['Produk & stok', '▧'], transfers: ['Mutasi stok', '⇄'], cashier: ['Kasir', '▣'], service: ['Servis pelanggan', '⌁'], warranty: ['Garansi', '◈'], contacts: ['Pelanggan & supplier', '♙'], finance: ['Keuangan', 'Rp'], reports: ['Laporan', '▥'], return_reports: ['Laporan Return', '↩'], branches: ['Pengaturan Aplikasi', '⌂'] };
 
 function toast(message, error = false) {
   const old = document.querySelector('.toast');
@@ -226,7 +226,7 @@ function showShell() {
   const ownerNavGroups = [
     ['Ringkasan', '▦', ['dashboard']],
     ['Laptop masuk', '⌁', ['receiving','qc_workflow']],
-    ['Stok', '▧', ['inventory','parts_stock','transfers']],
+    ['Stok', '▧', ['inventory','parts_stock','transfers','scrap_warehouse']],
     ['Penjualan & layanan', '▣', ['orders','service','warranty','contacts']],
     ['Keuangan & laporan', 'Rp', ['finance','reports','return_reports']],
     ['Pengaturan', '⚙', ['branches']],
@@ -234,7 +234,7 @@ function showShell() {
   const centralAdminNavGroups = [
     ['Ringkasan', '▦', ['dashboard']],
     ['Laptop masuk', '⌁', ['receiving','qc_workflow']],
-    ['Stok & distribusi', '▧', ['inventory','parts_stock','transfers']],
+    ['Stok & distribusi', '▧', ['inventory','parts_stock','transfers','scrap_warehouse']],
     ['Penjualan & laporan', '▣', ['orders','reports','return_reports']],
   ];
   const navButton = ([key, [, icon]]) => `<button class="nav-button${state.page === key ? ' active' : ''}" data-page="${key}"><span class="nav-icon">${icon}</span>${pageLabel(key)}</button>`;
@@ -606,6 +606,7 @@ async function showPage(name, { background = false } = {}) {
     if (name === 'dashboard') await dashboardPage(page);
     else if (name === 'receiving') await receivingPage(page);
     else if (name === 'qc_workflow') await adminLaptopWorkflowPage(page);
+    else if (name === 'scrap_warehouse') await scrapWarehousePage(page);
     else if (name === 'quality') await qualityPage(page);
     else if (name === 'qc_handover') await qcHandoverPage(page);
     else if (name === 'qc_archive') await qcArchivePage(page);
@@ -1151,22 +1152,12 @@ function bindQcUnitDetails(page) {
   page.querySelectorAll('[data-qc-unit-detail]').forEach(button => button.addEventListener('click', () => openQcUnitDetail(button.dataset.qcUnitDetail)));
 }
 
-function completeQcRepairModal(repairId) {
-  openModal('Selesaikan perbaikan & masukkan ke stok', 'Admin Pusat memastikan perbaikan dan uji fungsi akhir. Unit yang lolos langsung masuk stok siap jual atau siap mutasi.',
-    '<div class="form-grid"><div class="field full"><label>Jenis perbaikan yang dilakukan</label><select name="repair_category" required><option value="">Pilih tindakan</option><option>Penggantian / pemasangan sparepart</option><option>Perbaikan engsel</option><option>Perbaikan body / casing</option><option>Perbaikan speaker / audio</option><option>Perbaikan keyboard</option><option>Perbaikan layar</option><option>Perbaikan port / pengisian daya</option><option>Perbaikan motherboard</option><option>Perbaikan lain</option></select></div><div class="field full"><label>Hasil pengerjaan dan uji fungsi</label><textarea name="resolution" required minlength="5" maxlength="1800"></textarea></div><div class="field"><label>Ongkos jasa tambahan (Rp)</label><input name="labor" type="number" min="0" max="1000000000" value="0" required /><small>Isi hanya biaya jasa yang belum dicatat saat menambahkan part.</small></div><label class="full"><input type="checkbox" name="final_check" required /> Saya sudah menguji fungsi akhir dan memastikan unit normal.</label></div>', async form => {
-      const category = String(form.get('repair_category') || '').trim();
-      const resolution = `[Tindakan Admin Pusat: ${category}] ${String(form.get('resolution') || '').trim()}`;
-      checkError(await supabase.rpc('complete_qc_repair', {_repair_id: repairId,_resolution: resolution,_labor_cost: Number(form.get('labor')),_final_check: form.get('final_check') === 'on'}));
-      toast('Perbaikan dan uji akhir tersimpan. Laptop borongan masuk stok siap jual / mutasi.'); await showPage('qc_service');
-    }, 'Simpan hasil & masukkan ke stok');
-}
-
 function scrapQcUnitModal(id) {
-  openModal('Pindahkan ke scrap / kanibal', 'Unit diblokir dari penjualan dan mutasi. Modal serta riwayatnya tetap tersimpan; ini bukan penghapusan aset.',
+  openModal('Pindahkan laptop ke gudang scrap', 'Unit tidak lagi tersedia untuk penjualan atau mutasi. Data unit, modal, dan riwayat perbaikan tetap tersimpan.',
     '<div class="field"><label>Alasan dan kondisi unit</label><textarea name="reason" required minlength="5" maxlength="2000"></textarea></div>', async form => {
       checkError(await supabase.rpc('scrap_qc_unit', {_unit_id: id,_reason: String(form.get('reason') || '').trim()}));
-      toast('Unit masuk scrap / kanibal dan tidak dapat dijual.'); await showPage('quality');
-    }, 'Simpan sebagai scrap');
+      toast('Laptop dipindahkan ke Gudang Scrap.'); await showPage('scrap_warehouse');
+    }, 'Pindahkan ke gudang scrap');
 }
 
 async function adminStockWorkflowPage(page, stage) {
@@ -1199,7 +1190,8 @@ async function adminStockWorkflowPage(page, stage) {
     qc_scrap:'Unit ini tidak dapat dijual atau dimutasi. Riwayat dan modal dipertahankan. Pembongkaran part menjadi stok baru belum dilakukan otomatis.',
     qc_dispatch:'Unit dari alur sebelumnya masih menunggu keputusan Admin. Periksa unit dan barcode sebelum memasukkannya ke stok.',
   };
-  page.innerHTML = `${header(title,messages[stage],['qc_parts','qc_repair','qc_service'].includes(stage) ? '<button type="button" class="btn" id="tech-parts-stock">Lihat stok sparepart Pusat</button>' : '')}
+  const workflowActions = `${['qc_parts','qc_repair','qc_service'].includes(stage) ? '<button type="button" class="btn" id="tech-parts-stock">Lihat stok sparepart Pusat</button>' : ''}${['qc_parts','qc_repair','qc_service'].includes(stage) ? '<button type="button" class="btn" id="open-scrap-warehouse">Gudang Scrap Laptop</button>' : ''}`;
+  page.innerHTML = `${header(title,messages[stage],workflowActions)}
     ${stage==='qc_new'&&state.qcWizardBatch ? `<section class="notice" style="margin:0 0 14px"><b>Alur penerimaan ${esc(state.qcWizardBatch.slice(0,8).toUpperCase())}</b><div class="field-hint">Perlu dicek: ${wizardWaitingQc} · Perlu perbaikan: ${wizardWaitingService} · Perlu cek akhir: ${wizardWaitingAdmin} · Siap jual/mutasi: ${wizardReady}</div><div class="field-hint">${wizardComplete?'Semua unit pada batch ini sudah selesai diproses.':'Admin Pusat memeriksa setiap unit, mengerjakan perbaikan bila diperlukan, lalu menentukan unit yang masuk stok.'}</div><div class="actions-cell" style="margin-top:8px">${wizardFinalQc?'<button type="button" class="small-btn" data-wizard-final-qc>Periksa unit tersisa</button>':''}${wizardCounts.awaiting_qc_handover?'<button type="button" class="small-btn" data-wizard-handover>Periksa unit dari alur lama</button>':''}<button type="button" class="small-btn" data-wizard-close>Tutup ringkasan</button></div></section>` : ''}
     <div class="cards"><article class="card"><div class="card-label">Unit pada tahap ini</div><div class="card-value" data-tech-stage-count>${rows.length}</div><div class="card-sub">${esc(branchName(branchId))}</div></article></div>
     ${['qc_new','qc_parts','qc_repair','qc_service'].includes(stage) ? activityDateFilterMarkup() : ''}
@@ -1210,11 +1202,11 @@ async function adminStockWorkflowPage(page, stage) {
       const receivedDate = unit.created_at ? new Date(unit.created_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : 'Tanggal tidak tersedia';
       const activityDate = stage==='qc_new' ? unit.created_at : job?.updated_at || unit.created_at;
       const intakeDetails = stage === 'qc_new' ? `<div class="field-hint">Supplier: ${esc(unit.supplier || 'Tidak tercatat')}</div><div class="field-hint">Diterima: ${esc(receivedDate)}</div>` : '';
-      const serviceActions = job ? `<button type="button" class="small-btn" data-tech-part="${job.id}">＋ Part dari stok toko</button><button type="button" class="small-btn" data-tech-external="${job.id}">Part dari luar</button>${unit.status==='repair_needed' ? `<button type="button" class="small-btn" data-tech-start="${job.id}">Mulai perbaikan</button>` : ''}${unit.status==='repairing' ? `<button type="button" class="small-btn primary" data-tech-finish="${job.id}">Selesaikan & loloskan ke stok</button>` : ''}<button type="button" class="small-btn danger" data-tech-scrap="${unit.id}">Scrap / kanibal</button>` : 'Pekerjaan repair tidak ditemukan. Buka detail unit untuk memeriksa riwayat.';
+      const serviceActions = job ? `<button type="button" class="small-btn primary" data-tech-work="${job.id}">Kerjakan Unit</button><button type="button" class="small-btn danger" data-tech-scrap="${unit.id}">Pindahkan ke gudang scrap</button>` : 'Pekerjaan perbaikan tidak ditemukan. Buka detail unit untuk memeriksa riwayat.';
       const actions = stage==='qc_new' && unit.status==='awaiting_qc_handover' ? `<button type="button" class="small-btn primary" data-legacy-qc-accept="${unit.id}">Cek akhir & masukkan stok</button><button type="button" class="small-btn danger" data-archive-test="${unit.id}">Arsip uji coba</button>`
         : stage==='qc_new' ? `<button type="button" class="small-btn" data-tech-check="${unit.id}">Periksa & catat unit</button><button type="button" class="small-btn danger" data-archive-test="${unit.id}">Arsip uji coba</button>`
         : stage==='qc_service' ? serviceActions
-        : ['qc_parts','qc_repair'].includes(stage) && job ? stage==='qc_repair' ? `<button type="button" class="small-btn primary" data-tech-finish="${job.id}">Selesaikan & loloskan ke stok</button>` : `<button type="button" class="small-btn" data-tech-part="${job.id}">＋ Part dari stok toko</button><button type="button" class="small-btn" data-tech-external="${job.id}">Part dari luar</button><button type="button" class="small-btn danger" data-tech-scrap="${unit.id}">Scrap / kanibal</button>`
+        : ['qc_parts','qc_repair'].includes(stage) && job ? serviceActions
         : ['qc_parts','qc_repair'].includes(stage) ? 'Pekerjaan repair tidak ditemukan. Buka detail unit untuk memeriksa riwayat.' : stage==='qc_dispatch' ? 'Menunggu scan penerimaan fisik Admin Pusat' : 'Tidak dapat dijual';
       return `<tr data-tech-date="${esc(activityDate)}" data-tech-search="${esc([unit.barcode,unit.intake_batch_id,unit.serial_number,unit.supplier,unit.products?.name,unit.products?.sku].join(' ').toLowerCase())}"><td><button type="button" class="link-button" data-qc-unit-detail="${unit.id}">${esc(unit.barcode)} Â· Detail</button><div>${esc(unit.products?.name || 'Laptop')}</div><small>Penerimaan ${esc(unit.intake_batch_id?.slice(0,8).toUpperCase() || '-')} Â· ${esc(unit.serial_number || 'Tanpa serial')}</small>${intakeDetails}</td>
       <td><span class="pill">${esc(qcTrackingLabels[qcTrackingStatus(unit)] || unit.status)}</span><div>${esc(job?.issue || unit.qc_notes || '-')}</div>${parts.map(part=>`<div class="field-hint">${esc(part.product_name)} Ã— ${Number(part.quantity)} Â· ${money(part.cost)}</div>`).join('')}</td><td>${money(Number(unit.acquisition_cost || 0)+cost)}<div class="field-hint">Beli ${money(unit.acquisition_cost)} Â· part/jasa ${money(cost)}</div></td><td><div class="actions-cell">${actions}</div></td></tr>`;
@@ -1225,6 +1217,7 @@ async function adminStockWorkflowPage(page, stage) {
   if(['qc_new','qc_parts','qc_repair','qc_service'].includes(stage))bindActivityDateFilter(page,predicate=>{dateMatches=predicate;render();});
   search.addEventListener('input',render); render(); bindQcUnitDetails(page);
   page.querySelector('#tech-parts-stock')?.addEventListener('click',()=>showPage('parts_stock'));
+  page.querySelector('#open-scrap-warehouse')?.addEventListener('click',()=>showPage('scrap_warehouse'));
   page.querySelector('[data-wizard-final-qc]')?.addEventListener('click',()=>showPage('quality'));
   page.querySelector('[data-wizard-handover]')?.addEventListener('click',()=>showPage('qc_new'));
   page.querySelector('[data-wizard-close]')?.addEventListener('click',()=>{setQcWizardBatch('');showPage('qc_new');});
@@ -1240,18 +1233,50 @@ async function adminStockWorkflowPage(page, stage) {
     },'Loloskan ke stok');
   }));
   page.querySelectorAll('[data-archive-test]').forEach(button=>button.addEventListener('click',()=>archiveTestLaptopModal(rows.find(unit=>unit.id===button.dataset.archiveTest))));
-  page.querySelectorAll('[data-tech-part]').forEach(button=>button.addEventListener('click',()=>repairPartModal(button.dataset.techPart,stage)));
-  page.querySelectorAll('[data-tech-external]').forEach(button=>button.addEventListener('click',()=>externalRepairPartModal(button.dataset.techExternal,stage)));
-  page.querySelectorAll('[data-tech-finish]').forEach(button=>button.addEventListener('click',()=>completeQcRepairModal(button.dataset.techFinish)));
+  page.querySelectorAll('[data-tech-work]').forEach(button=>button.addEventListener('click',()=>{
+    const unit=rows.find(item=>jobFor(item)?.id===button.dataset.techWork);
+    const job=unit&&jobFor(unit);
+    if(unit&&job)workQcUnitModal(unit,job,stage);
+  }));
   page.querySelectorAll('[data-tech-scrap]').forEach(button=>button.addEventListener('click',()=>scrapQcUnitModal(button.dataset.techScrap)));
-  for(const [attribute,status] of [['techStart','repairing'],['techWait','waiting_parts']]) {
-    const selector=attribute==='techStart'?'[data-tech-start]':'[data-tech-wait]';
-    page.querySelectorAll(selector).forEach(button=>button.addEventListener('click',async()=>{
-      button.disabled=true;
-      try { checkError(await supabase.rpc('update_stock_repair',{_repair_id:button.dataset[attribute],_status:status,_resolution:''})); await showPage(status==='waiting_parts'?'qc_parts':'qc_repair'); }
-      catch(error){toast(error.message,true);button.disabled=false;}
-    }));
+}
+
+async function scrapWarehousePage(page) {
+  if (!canAdminQc()) throw new Error('Gudang scrap hanya untuk Pemilik/Admin Pusat di Cabang Pusat.');
+  const branchId = state.branchId;
+  const [units, repairs] = await Promise.all([
+    fetchAllRows(supabase.from('stock_items').select('id,barcode,serial_number,supplier,intake_batch_id,created_at,qc_at,qc_notes,acquisition_cost,products!inner(name,sku,category)')
+      .eq('branch_id', branchId).eq('status', 'scrap').eq('products.category', 'Laptop').order('qc_at', {ascending:false})),
+    fetchAllRows(supabase.from('stock_repairs').select('stock_item_id,labor_cost,stock_repair_parts(product_name,quantity,cost)')
+      .eq('branch_id', branchId).order('updated_at', {ascending:false})),
+  ]);
+  if (!page.isConnected || state.branchId !== branchId) return;
+  const repairCosts = new Map();
+  for (const job of repairs) {
+    const amount = Number(job.labor_cost || 0) + (job.stock_repair_parts || []).reduce((sum, part) => sum + Number(part.cost || 0), 0);
+    repairCosts.set(job.stock_item_id, (repairCosts.get(job.stock_item_id) || 0) + amount);
   }
+  const scrapValue = units.reduce((sum, unit) => sum + Number(unit.acquisition_cost || 0) + (repairCosts.get(unit.id) || 0), 0);
+  const rows = units.map(unit => {
+    const repairCost = repairCosts.get(unit.id) || 0;
+    return `<tr data-scrap-search="${esc([unit.barcode,unit.products?.name,unit.products?.sku,unit.supplier,unit.qc_notes,unit.intake_batch_id].join(' ').toLowerCase())}">
+      <td class="product-name"><button type="button" class="link-button" data-qc-unit-detail="${esc(unit.id)}">${esc(unit.barcode)} · Detail</button><div>${esc(unit.products?.name || 'Laptop')}</div><small>${esc(unit.serial_number || 'Tanpa serial')}</small></td>
+      <td>${esc(unit.supplier || 'Supplier tidak tercatat')}<div class="field-hint">Penerimaan ${esc(unit.intake_batch_id?.slice(0,8).toUpperCase() || '-')}</div></td>
+      <td>${new Date(unit.qc_at || unit.created_at).toLocaleString('id-ID')}<div class="field-hint">Alasan: ${esc(unit.qc_notes || 'Tidak dicatat')}</div></td>
+      <td>${money(unit.acquisition_cost)}<div class="field-hint">Part/jasa ${money(repairCost)}</div></td><td><b>${money(Number(unit.acquisition_cost || 0) + repairCost)}</b></td></tr>`;
+  }).join('');
+  page.innerHTML = `${header('Gudang Scrap Laptop', 'Daftar laptop yang sudah diputuskan scrap. Unit tidak tersedia untuk penjualan atau mutasi; modal dan riwayatnya tetap bisa diperiksa.', '<button type="button" class="btn" data-scrap-back>Kembali ke perbaikan unit</button>')}
+    <div class="cards"><article class="card"><div class="card-label">Laptop di gudang scrap</div><div class="card-value">${units.length} <small>unit</small></div><div class="card-sub">Cabang ${esc(branchName(branchId))}</div></article><article class="card"><div class="card-label">Total modal tercatat</div><div class="card-value">${money(scrapValue)}</div><div class="card-sub">Modal beli, part, dan jasa repair</div></article></div>
+    <section class="panel table-panel scrap-warehouse-list"><div class="panel-head"><div><div class="panel-title">Laptop tersimpan di gudang scrap</div><div class="panel-sub">Perubahan status tercatat di riwayat unit; tidak ada data yang dihapus.</div></div><input class="search" type="search" id="scrap-search" placeholder="Cari barcode, nama, supplier, atau alasan" /></div>
+      <div class="table-wrap"><table><thead><tr><th>BARCODE / PRODUK</th><th>SUPPLIER / PENERIMAAN</th><th>TANGGAL / ALASAN SCRAP</th><th>MODAL BELI / REPAIR</th><th>TOTAL MODAL</th></tr></thead><tbody>${rows}<tr data-scrap-empty><td colspan="5">Belum ada laptop di gudang scrap.</td></tr></tbody></table></div></section>`;
+  const body = page.querySelector('tbody');
+  const tableRows = [...body.querySelectorAll('[data-scrap-search]')];
+  const search = page.querySelector('#scrap-search');
+  const render = () => filterPagedRows(body, tableRows, row => row.dataset.scrapSearch.includes(search.value.trim().toLowerCase()), body.querySelector('[data-scrap-empty]'));
+  search.addEventListener('input', render);
+  render();
+  bindQcUnitDetails(page);
+  page.querySelector('[data-scrap-back]').addEventListener('click', () => { state.qcWorkflowTab = 'qc_service'; showPage('qc_workflow'); });
 }
 
 async function partsStockPage(page) {
@@ -1583,36 +1608,46 @@ async function stockQcModal(item) {
   }
 }
 
-async function externalRepairPartModal(repairId, returnPage = state.page) {
-  const id = crypto.randomUUID();
-  openModal('Catat sparepart dari luar', 'Biaya masuk ke modal repair. Centang pembayaran hanya jika sudah dibayar.', `<div class="form-grid">
-    <div class="field full"><label>Nama dan spesifikasi part</label><input name="name" required maxlength="200" /></div>
-    <div class="field"><label>Jumlah</label><input name="quantity" type="number" min="1" max="500" value="1" required /></div>
-    <div class="field"><label>Harga beli per unit</label><input name="cost" type="number" min="1" required /></div>
-    <div class="field"><label>Ongkos jasa untuk pemasangan</label><input name="labor" type="number" min="0" max="1000000000" value="0" required /><small>Isi 0 bila tidak ada biaya jasa.</small></div>
-    <div class="field"><label>Toko / supplier</label><input name="supplier" required maxlength="160" /></div>
-    <div class="field"><label>Tanggal beli</label><input name="date" type="date" value="${new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Jakarta'}).format(new Date())}" required /></div>
-    <div class="field"><label>Nomor nota (opsional)</label><input name="invoice" maxlength="100" /></div>
-    <label><input name="paid" type="checkbox" /> Sudah dibayar</label>
-  </div>`, async (form) => {
-    checkError(await supabase.rpc('record_external_repair_part', {
-      _id: id, _repair: repairId, _name: form.get('name'), _quantity: Number(form.get('quantity')),
-      _unit_cost: Number(form.get('cost')), _supplier: form.get('supplier'), _date: form.get('date'),
-      _invoice: form.get('invoice'), _paid: form.has('paid')
-    }));
-    checkError(await supabase.rpc('record_qc_repair_labor',{_request_id:id,_repair_id:repairId,_labor_cost:Number(form.get('labor'))}));
-    await showPage(returnPage==='qc_parts'?'qc_repair':returnPage);
-    toast('Sparepart dan ongkos jasa tercatat. Status unit berubah ke Repair fisik.');
-  });
-}
-
-async function repairPartModal(repairId, returnPage = state.page) {
+async function workQcUnitModal(unit, job) {
   const requestId = crypto.randomUUID();
   const result = await supabase.from('stock_items').select('id,barcode,quantity,products(name,sku,category)').eq('branch_id', state.branchId).eq('status', 'available').gt('quantity', 0);
   if (result.error) return toast(result.error.message, true);
   const parts = (result.data || []).filter((item) => String(item.products?.category || '').toLowerCase() !== 'laptop');
-  if (!parts.length) return toast('Belum ada stok sparepart tersedia di cabang ini. Tambah melalui Penerimaan & Barcode.');
-  openModal('Pakai sparepart', 'Pemakaian mengurangi stok Pusat. Catat ongkos jasa pemasangan di sini agar masuk ke modal unit.', `<div class="form-grid"><div class="field full"><label>Sparepart</label><select name="part_stock_item_id" data-stock-picker required>${parts.map((item) => `<option data-barcode="${esc(item.barcode)}" value="${item.id}">${esc(item.products?.name || 'Sparepart')} · ${item.quantity} unit · ${esc(item.barcode)}</option>`).join('')}</select></div><div class="field"><label>Jumlah terpakai</label><input name="quantity" type="number" min="1" value="1" required /></div><div class="field"><label>Ongkos jasa untuk pemasangan</label><input name="labor" type="number" min="0" max="1000000000" value="0" required /><small>Isi 0 bila tidak ada biaya jasa.</small></div></div>`, async (form) => { checkError(await supabase.rpc('take_qc_sparepart', { _request_id: requestId, _repair_id: repairId, _stock_id: form.get('part_stock_item_id'), _quantity: Number(form.get('quantity')) })); checkError(await supabase.rpc('record_qc_repair_labor',{_request_id:requestId,_repair_id:repairId,_labor_cost:Number(form.get('labor'))})); toast('Pemakaian sparepart dan ongkos jasa tercatat. Status unit berubah ke Repair fisik.'); await showPage(returnPage==='qc_parts'?'qc_repair':returnPage); }, 'Catat sparepart & jasa');
+  const existingParts = job.stock_repair_parts || [];
+  const partRequired = job.status === 'waiting_parts' && !existingParts.length;
+  const partOptions = parts.map((item) => `<option data-barcode="${esc(item.barcode)}" value="${item.id}">${esc(item.products?.name || 'Sparepart')} · tersedia ${item.quantity} · ${esc(item.barcode)}</option>`).join('');
+  const priorParts = existingParts.length ? `<div class="notice full"><b>Part yang sudah tercatat</b>${existingParts.map((part) => `<div>${esc(part.product_name)} × ${Number(part.quantity)} · ${money(part.cost)}</div>`).join('')}</div>` : '';
+  const host = openModal(`Kerjakan Unit · ${esc(unit.barcode)}`, `${esc(unit.products?.name || 'Laptop')} · pilih part internal bila diperlukan, isi hasil kerja, lalu loloskan setelah uji fungsi.`, `<div class="form-grid">
+    ${priorParts}
+    <div class="field full"><label>Part dari stok toko ${partRequired ? '(wajib untuk unit menunggu sparepart)' : '(opsional)'}</label><select name="part_stock_item_id" data-stock-picker ${partRequired ? 'required' : ''}><option value="">${partRequired ? 'Pilih sparepart internal' : 'Tidak ada sparepart tambahan'}</option>${partOptions}</select>${!parts.length ? '<small>Belum ada sparepart tersedia di stok Pusat.</small>' : ''}</div>
+    <div class="field"><label>Jumlah part terpakai</label><input name="quantity" type="number" min="1" max="500" value="1" ${parts.length ? '' : 'disabled'} /></div>
+    <div class="field"><label>Ongkos jasa tambahan (Rp)</label><input name="labor" type="number" min="0" max="1000000000" value="0" required /><small>Isi 0 bila tidak ada biaya jasa tambahan.</small></div>
+    <div class="field full"><label>Jenis pekerjaan</label><select name="repair_category" required><option value="">Pilih tindakan</option><option>Penggantian / pemasangan sparepart</option><option>Perbaikan engsel</option><option>Perbaikan body / casing</option><option>Perbaikan speaker / audio</option><option>Perbaikan keyboard</option><option>Perbaikan layar</option><option>Perbaikan port / pengisian daya</option><option>Perbaikan motherboard</option><option>Perbaikan lain</option></select></div>
+    <div class="field full"><label>Hasil pengerjaan dan uji fungsi</label><textarea name="resolution" required minlength="5" maxlength="1800" placeholder="Catat pekerjaan dan hasil uji fungsi laptop."></textarea></div>
+    <label class="full"><input type="checkbox" name="final_check" required /> Saya sudah menguji fungsi akhir dan memastikan unit layak masuk stok.</label>
+    <p class="field-hint full">Biaya sparepart mengurangi stok toko. Part dan jasa tersimpan pada riwayat perbaikan; unit hanya masuk stok siap jual/mutasi setelah tombol simpan ditekan.</p>
+  </div>`, async (form) => {
+    const partStockId = String(form.get('part_stock_item_id') || '');
+    const labor = Number(form.get('labor'));
+    const category = String(form.get('repair_category') || '').trim();
+    const resolution = `[Tindakan Admin Pusat: ${category}] ${String(form.get('resolution') || '').trim()}`;
+    if (partStockId) {
+      checkError(await supabase.rpc('take_qc_sparepart', { _request_id: requestId, _repair_id: job.id, _stock_id: partStockId, _quantity: Number(form.get('quantity')) }));
+      checkError(await supabase.rpc('record_qc_repair_labor',{_request_id:requestId,_repair_id:job.id,_labor_cost:labor}));
+    }
+    checkError(await supabase.rpc('complete_qc_repair', {_repair_id: job.id,_resolution: resolution,_labor_cost: partStockId ? 0 : labor,_final_check: form.get('final_check') === 'on'}));
+    toast('Unit selesai dikerjakan dan masuk stok siap jual / mutasi.');
+    await showPage('qc_service');
+  }, 'Simpan laptop ke Stok Siap Jual/Mutasi');
+  const partPicker = host.querySelector('[name="part_stock_item_id"]');
+  const quantityInput = host.querySelector('[name="quantity"]');
+  const syncPartQuantity = () => {
+    const hasPart = Boolean(partPicker.value);
+    quantityInput.disabled = !hasPart;
+    quantityInput.required = hasPart;
+  };
+  partPicker.addEventListener('change', syncPartQuantity);
+  syncPartQuantity();
 }
 
 async function fetchInventory(catalogOnly = false) {
