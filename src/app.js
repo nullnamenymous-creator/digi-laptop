@@ -4849,10 +4849,10 @@ async function reportsPage(page) {
   const salesBody=page.querySelector('#report-sales-body'),salesSearch=page.querySelector('#report-sales-search'),salesDate=page.querySelector('#report-sales-date');
   const salesCount=page.querySelector('#report-sales-count'),salesPage=page.querySelector('#report-sales-page'),salesPrev=page.querySelector('#report-sales-prev'),salesNext=page.querySelector('#report-sales-next');
   const paymentNames={cash:'Tunai',transfer:'Transfer',qris:'QRIS',debit:'Kartu debit',other:'Lainnya'};
-  let reportSalesPage=0;
+  let reportSalesPage=0,reportSalesRows=sales;
   const renderReportSales=()=>{
     const term=String(salesSearch.value||'').trim().toLocaleLowerCase('id-ID'),pickedDate=salesDate.value;
-    const matches=sales.filter(sale=>{
+    const matches=reportSalesRows.filter(sale=>{
       const products=(sale.sale_items||[]).map(line=>`${line.product_name||''} ${line.products?.name||''} ${line.stock_items?.barcode||''}`).join(' ');
       const haystack=`${sale.receipt_number||''} ${sale.customer_name||''} ${sale.purchase_note||''} ${sale.branches?.name||''} ${sale.payment_method||''} ${products}`.toLocaleLowerCase('id-ID');
       return (!term||haystack.includes(term))&&(!pickedDate||new Date(sale.created_at).toLocaleDateString('sv-SE')===pickedDate);
@@ -4860,13 +4860,26 @@ async function reportsPage(page) {
     const pageSize=10,totalPages=Math.max(1,Math.ceil(matches.length/pageSize));reportSalesPage=Math.min(reportSalesPage,totalPages-1);
     const first=reportSalesPage*pageSize,visible=matches.slice(first,first+pageSize);
     salesBody.innerHTML=visible.map(sale=>`<tr><td>${new Date(sale.created_at).toLocaleString('id-ID')}</td><td class="product-name">${esc(sale.receipt_number)}</td><td>${esc(sale.customer_name||'Pembeli umum')}${sale.purchase_note?.trim()?`<div class="field-hint">Catatan: ${esc(sale.purchase_note.trim())}</div>`:''}</td><td>${esc((sale.sale_items||[]).map(line=>`${line.product_name||line.products?.name||'Barang'} × ${line.quantity}`).join(', ')||'—')}</td><td>${esc(sale.branches?.name||branchName(sale.branch_id))}</td><td>${esc(paymentNames[sale.payment_method]||sale.payment_method||'—')}<div class="field-hint">${Number(sale.paid_amount||0)>=Number(sale.total||0)?'Lunas':`Terbayar ${money(sale.paid_amount)} · sisa ${money(Number(sale.total)-Number(sale.paid_amount))}`}</div></td><td><b>${money(sale.total)}</b></td><td><button type="button" class="small-btn" data-report-transaction="${sale.id}">Lihat nota</button></td></tr>`).join('')||`<tr><td colspan="8"><div class="empty">${term||pickedDate?'Transaksi tidak ditemukan. Coba kata kunci atau tanggal lain.':'Belum ada penjualan pada periode ini.'}</div></td></tr>`;
-    salesCount.textContent=`${matches.length} transaksi${term||pickedDate?` ditemukan · dari ${sales.length}`:''}`;
+    salesCount.textContent=`${matches.length} transaksi${term||pickedDate?` ditemukan · dari ${reportSalesRows.length}`:''}`;
     salesPage.textContent=matches.length?`Halaman ${reportSalesPage+1} dari ${totalPages}`:'';
     salesPrev.disabled=reportSalesPage===0;salesNext.disabled=reportSalesPage>=totalPages-1;
     salesBody.querySelectorAll('[data-report-transaction]').forEach(button=>button.addEventListener('click',()=>openSaleReceipt(button.dataset.reportTransaction,button)));
   };
   salesSearch.addEventListener('input',()=>{reportSalesPage=0;renderReportSales();});
-  salesDate.addEventListener('change',()=>{reportSalesPage=0;renderReportSales();});
+  salesDate.addEventListener('change',async()=>{
+    reportSalesPage=0;
+    const day=salesDate.value;
+    if(!day){reportSalesRows=sales;renderReportSales();return;}
+    const from=new Date(`${day}T00:00:00`);from.setHours(0,0,0,0);
+    const until=new Date(from);until.setDate(until.getDate()+1);
+    let dayQuery=supabase.from('sales').select('id,branch_id,receipt_number,customer_name,purchase_note,total,discount_amount,referral_source,referral_note,paid_amount,payment_method,created_at,branches(name),sale_commissions(mediator_name,amount,settlement_method),sale_items(quantity,unit_price,line_total,product_name,products(name,cost_price),stock_items(barcode,acquisition_cost,stock_repairs(status,labor_cost,stock_repair_parts(cost))))').gte('created_at',from.toISOString()).lt('created_at',until.toISOString()).order('created_at',{ascending:false});
+    if(canSelectBranches()&&state.reportBranch&&state.reportBranch!=='all')dayQuery=dayQuery.eq('branch_id',state.reportBranch);
+    else if(!canSelectBranches())dayQuery=dayQuery.eq('branch_id',state.profile.branch_id);
+    salesDate.disabled=true;
+    try{reportSalesRows=await fetchAllRows(dayQuery);renderReportSales();}
+    catch(error){toast(`Transaksi tanggal ${day} gagal dimuat: ${error.message}`,true);}
+    finally{salesDate.disabled=false;}
+  });
   salesPrev.addEventListener('click',()=>{reportSalesPage--;renderReportSales();});
   salesNext.addEventListener('click',()=>{reportSalesPage++;renderReportSales();});
   renderReportSales();
