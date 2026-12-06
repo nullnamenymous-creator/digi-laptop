@@ -4641,8 +4641,75 @@ function stockValueReportEntries(value) {
 
 const stockValueReportNote = 'Total fisik dan modal mencakup unit yang masih QC/repair; stok siap jual hanya unit yang lolos QC dan sudah diterima fisik oleh Admin Pusat. Modal mencakup harga perolehan serta sparepart/jasa repair yang melekat pada unit, tanpa menghitung ulang biaya kas. Estimasi memakai harga eceran setelah promo untuk unit siap jual atau siap kirim. Unit dalam perjalanan dihitung di cabang asal.';
 
-async function reportsPage(page) {
+function monthKeyInJakarta(value = new Date()) {
+  return jakartaDateKey(value).slice(0, 7);
+}
+
+function investmentSummaryMarkup(month, branchLabel, investor = false) {
+  return `<section class="panel investment-summary-panel" aria-labelledby="investment-summary-title">
+    <div class="investment-summary-heading"><div><span class="eyebrow">RINGKASAN KEUANGAN</span><h2 id="investment-summary-title">Penjualan, aset &amp; keuntungan</h2>
+      <p>${investor ? `Ringkasan khusus ${esc(branchLabel)}. Data bersifat baca saja.` : `Pantau kinerja cabang dan aset laptop untuk ${esc(branchLabel)}.`} Aset menunjukkan posisi stok saat ini; hasil jual mengikuti bulan yang dipilih.</p></div>
+      <label class="investment-month-filter">Bulan laporan <input type="month" data-investment-month value="${esc(month)}" /></label></div>
+    <div data-investment-report-content aria-live="polite"><div class="empty">Memuat ringkasan laporan…</div></div>
+  </section>`;
+}
+
+async function fetchInvestmentSummary(month, branchId) {
+  const [year, monthNumber] = month.split('-').map(Number);
+  if (!year || monthNumber < 1 || monthNumber > 12) throw new Error('Pilih bulan laporan yang valid.');
+  return checkError(await supabase.rpc('investor_owner_financial_summary', {
+    _organization_id: state.organization.id,
+    _branch_id: branchId === 'all' ? null : branchId,
+    _month: `${month}-01`,
+  }));
+}
+
+function renderInvestmentSummary(container, summary, branchLabel) {
+  const value = summary.stock;
+  const costDetail = value.missingCost ? `${value.missingCost.toLocaleString('id-ID')} unit belum memiliki modal` : `Modal beli + biaya repair melekat · ${value.units.toLocaleString('id-ID')} unit tersisa`;
+  const priceDetail = `${value.readyUnits.toLocaleString('id-ID')} unit siap jual/mutasi${value.missingPrice ? ` · ${value.missingPrice.toLocaleString('id-ID')} tanpa harga jual` : ''}`;
+  const period = new Date(`${summary.month}-01T00:00:00+07:00`).toLocaleDateString('id-ID', { month:'long', year:'numeric', timeZone:'Asia/Jakarta' });
+  container.innerHTML = `<div class="investment-period-caption">${esc(period)} · ${esc(branchLabel)} · ${summary.returns} retur/tukar pada bulan ini</div>
+    <div class="investment-metrics-grid">
+      <article class="investment-stat investment-stat-assets"><span>Aset harga dasar laptop</span><b>${money(value.cost)}</b><small>${esc(costDetail)}</small></article>
+      <article class="investment-stat investment-stat-retail"><span>Aset harga jual laptop</span><b>${money(value.retail)}</b><small>${esc(priceDetail)}</small></article>
+      <article class="investment-stat investment-stat-units"><span>Laptop terjual</span><b>${summary.soldUnits.toLocaleString('id-ID')} <small>unit</small></b><small>Jumlah unit pada nota penjualan bulan ini</small></article>
+      <article class="investment-stat investment-stat-profit"><span>Keuntungan jual laptop</span><b>${money(summary.laptopProfit)}</b><small>Omzet − modal unit + dampak retur/tukar</small></article>
+    </div>
+    <div class="investment-net-row"><div class="investment-expenses"><h3>Pengeluaran bulan ini</h3>
+      <div><span>Gaji pokok karyawan</span><b>${money(summary.salary)}</b></div>
+      <div><span>Bonus penjualan</span><b>${money(summary.bonus)}</b></div>
+      <div><span>Pengeluaran lainnya</span><b>${money(summary.otherExpenses)}</b></div>
+    </div><div class="investment-net-card"><span>Keuntungan bersih</span><b>${money(summary.netProfit)}</b><small>Keuntungan jual laptop − seluruh pengeluaran di atas</small></div></div>
+    <details class="investment-calculation"><summary>Cara membaca angka</summary><p>Modal laptop mencakup harga beli dan biaya sparepart/jasa repair yang melekat pada unit. Pembelian stok tidak dihitung lagi sebagai pengeluaran, supaya modal tidak terpotong dua kali. Keuntungan laptop dihitung dari omzet dikurangi HPP, lalu disesuaikan retur/tukar. Saat refund, yang mengurangi keuntungan hanya margin laptop pada bulan refund, bukan harga jual penuh. Bonus mencakup bonus manual dan komisi penjualan yang tercatat pada nota.</p></details>`;
+}
+
+async function investorReportsPage(page) {
   const params = new URLSearchParams(location.hash.split('?')[1] || '');
+  const month = /^\d{4}-\d{2}$/.test(params.get('month') || '') ? params.get('month') : monthKeyInJakarta();
+  const branchId = state.profile.branch_id;
+  const branchLabel = branchId ? branchName(branchId) : 'Cabang belum ditentukan';
+  page.innerHTML = `${header('Laporan Investor', 'Ringkasan aset, laptop terjual, dan keuntungan untuk cabang yang ditetapkan. Tampilan baca saja.', '')}
+    ${investmentSummaryMarkup(month, branchLabel, true)}`;
+  page.querySelector('[data-investment-month]').addEventListener('change', event => {
+    const pickedMonth = event.target.value || monthKeyInJakarta();
+    location.hash = `reports?month=${encodeURIComponent(pickedMonth)}`;
+    showPage('reports');
+  });
+  const content = page.querySelector('[data-investment-report-content]');
+  if (!branchId) { content.innerHTML = '<div class="empty">Akun Investor belum ditetapkan ke cabang. Minta Pemilik mengatur cabang akun ini.</div>'; return; }
+  try {
+    const summary = await fetchInvestmentSummary(month, branchId);
+    if (content.isConnected && state.profile.role === 'investor' && state.profile.branch_id === branchId) renderInvestmentSummary(content, summary, branchLabel);
+  } catch (error) {
+    if (content.isConnected) content.innerHTML = `<div class="empty">Ringkasan belum dapat dimuat. ${esc(error.message || 'Periksa koneksi dan akses laporan.')}</div>`;
+  }
+}
+
+async function reportsPage(page) {
+  if (state.profile.role === 'investor') return investorReportsPage(page);
+  const params = new URLSearchParams(location.hash.split('?')[1] || '');
+  const summaryMonth = /^\d{4}-\d{2}$/.test(params.get('summaryMonth') || '') ? params.get('summaryMonth') : monthKeyInJakarta();
   const range = state.profile.role === 'operator' ? 'daily' : params.get('range') || 'daily';
   const requestedBranch = params.get('branch') || state.reportBranch || (isCentralAdmin() ? state.branchId : 'all');
   state.reportBranch = canSelectBranches() && state.branches.some((branch) => branch.id === requestedBranch) ? requestedBranch : 'all';
@@ -4738,11 +4805,7 @@ async function reportsPage(page) {
   const rangeLabel = range === 'daily' ? '7 hari terakhir' : range === 'weekly' ? '8 minggu terakhir' : range === 'monthly' ? '12 bulan terakhir' : '5 tahun terakhir';
   const branchOptions = canSelectBranches() ? `<select id="report-branch" class="branch-select"><option value="all" ${state.reportBranch==='all'?'selected':''}>Semua cabang</option>${state.branches.map(branch=>`<option value="${branch.id}" ${state.reportBranch===branch.id?'selected':''}>${esc(branch.name)}</option>`).join('')}</select>` : '';
   page.innerHTML = `${header('Laporan laba & arus kas',`Rekap ${rangeLabel}. Pembelian laptop tunai muncul di arus kas; laba memakai modal unit ketika laptop terjual.`,`<select id="report-range" class="branch-select"><option value="daily" ${range==='daily'?'selected':''}>Harian</option><option value="weekly" ${range==='weekly'?'selected':''}>Mingguan</option><option value="monthly" ${range==='monthly'?'selected':''}>Bulanan</option><option value="yearly" ${range==='yearly'?'selected':''}>Tahunan</option></select>${branchOptions}`)}
-    ${canManage() ? `<section class="panel report-stock-value" aria-labelledby="report-stock-title">
-      <div class="panel-head"><div><div class="panel-title" id="report-stock-title">Ringkasan nilai stok</div>
-      <div class="panel-sub">Posisi stok saat ini · ${reportBranchId === 'all' ? 'Semua cabang' : esc(branchName(reportBranchId))}</div></div></div>
-      <div data-report-stock-value aria-live="polite">Memuat posisi stok…</div>
-    </section>` : ''}
+    ${canManage() ? investmentSummaryMarkup(summaryMonth, reportBranchId === 'all' ? 'Semua cabang' : branchName(reportBranchId)) : ''}
     ${saleReferralSummary(referralSales, 'Referensi penjualan', rangeLabel + ' · omzet bersih setelah retur / tukar')}
     <div class="cards report-summary">
       ${financeSummaryCard('sales', 'Omzet produk', money(salesTotal), `${sales.length} penjualan · retur mengurangi laba pada bulan pengembalian`)}
@@ -4764,6 +4827,22 @@ async function reportsPage(page) {
     <section class="panel table-panel"><div class="panel-head"><div><div class="panel-title">Rekap ${range==='daily'?'per hari':range==='weekly'?'per minggu':range==='monthly'?'per bulan':'per tahun'}</div><div class="panel-sub">Pilih periode untuk membuka transaksi, HPP, dan dampak labanya.</div></div></div><div class="table-wrap"><table><thead><tr><th>PERIODE</th><th>CATATAN</th><th>OMZET PRODUK</th><th>OMZET SERVIS</th><th>HPP</th><th>BIAYA OPERASIONAL</th><th>LABA OPERASIONAL</th><th>DETAIL</th></tr></thead><tbody>${[...buckets.values()].sort((a,b)=>b.key.localeCompare(a.key)).map(bucket=>`<tr><td class="product-name">${esc(bucket.key)}</td><td>${bucket.count}</td><td>${money(bucket.sales)}</td><td>${money(bucket.services)}</td><td>${money(bucket.hpp+bucket.serviceCost)}</td><td>${money(bucket.operatingExpense)}</td><td><b>${money(bucket.sales+bucket.services-bucket.hpp-bucket.serviceCost+bucket.otherIncome-bucket.operatingExpense)}</b></td><td><button class="small-btn" data-report-detail="${esc(bucket.key)}">Lihat detail</button></td></tr>`).join('')||'<tr><td colspan="8"><div class="empty">Belum ada transaksi pada periode ini.</div></td></tr>'}</tbody></table></div></section>`;
   let selectedPeriod = null;
   let currentStockValue;
+  const investmentContent = page.querySelector('[data-investment-report-content]');
+  const investmentMonth = page.querySelector('[data-investment-month]');
+  investmentMonth?.addEventListener('change', event => {
+    const pickedMonth = event.target.value || monthKeyInJakarta();
+    location.hash = `reports?range=${range}&branch=${reportBranchId}&summaryMonth=${encodeURIComponent(pickedMonth)}`;
+    showPage('reports');
+  });
+  if (investmentContent && canManage()) {
+    fetchInvestmentSummary(summaryMonth, reportBranchId).then(summary => {
+      if (!investmentContent.isConnected || !canManage() || state.reportBranch !== reportBranchId) return;
+      currentStockValue = summary.stock;
+      renderInvestmentSummary(investmentContent, summary, reportBranchId === 'all' ? 'Semua cabang' : branchName(reportBranchId));
+    }).catch(error => {
+      if (investmentContent.isConnected) investmentContent.innerHTML = `<div class="empty">Ringkasan belum dapat dimuat. ${esc(error.message || 'Periksa koneksi dan akses laporan.')}</div>`;
+    });
+  }
   const stockValuePanel = page.querySelector('[data-report-stock-value]');
   if (stockValuePanel) {
     fetchReportStockValue(state.organization.id, reportBranchId).then((value) => {
@@ -4844,8 +4923,8 @@ async function reportsPage(page) {
     `);
   });
   if (state.profile.role === 'operator') page.querySelector('#report-range').disabled = true;
-  page.querySelector('#report-range').addEventListener('change',event=>{location.hash=`reports?range=${event.target.value}&branch=${state.reportBranch||'all'}`;showPage('reports')});
-  page.querySelector('#report-branch')?.addEventListener('change',event=>{state.reportBranch=event.target.value;location.hash=`reports?range=${range}&branch=${state.reportBranch}`;showPage('reports')});
+  page.querySelector('#report-range').addEventListener('change',event=>{location.hash=`reports?range=${event.target.value}&branch=${state.reportBranch||'all'}&summaryMonth=${encodeURIComponent(summaryMonth)}`;showPage('reports')});
+  page.querySelector('#report-branch')?.addEventListener('change',event=>{state.reportBranch=event.target.value;location.hash=`reports?range=${range}&branch=${state.reportBranch}&summaryMonth=${encodeURIComponent(summaryMonth)}`;showPage('reports')});
   const salesBody=page.querySelector('#report-sales-body'),salesSearch=page.querySelector('#report-sales-search'),salesDate=page.querySelector('#report-sales-date');
   const salesCount=page.querySelector('#report-sales-count'),salesPage=page.querySelector('#report-sales-page'),salesPrev=page.querySelector('#report-sales-prev'),salesNext=page.querySelector('#report-sales-next');
   const paymentNames={cash:'Tunai',transfer:'Transfer',qris:'QRIS',debit:'Kartu debit',other:'Lainnya'};
@@ -5337,7 +5416,7 @@ async function contactsPage(page, type) {
 
 function cashEntryModal(direction) {
   const income = direction === 'income';
-  const categories = income ? ['Pemasukan lain'] : ['Operasional toko','Transportasi','Utilitas','Gaji','Perbaikan','Lainnya'];
+  const categories = income ? ['Pemasukan lain'] : ['Operasional toko','Transportasi','Utilitas','Gaji','Bonus penjualan','Perbaikan','Lainnya'];
   openModal(income ? 'Catat pemasukan lain' : 'Catat pengeluaran', income ? 'Pemasukan penjualan dan pembayaran piutang tercatat otomatis.' : 'Pengeluaran ini akan masuk ke laporan cabang dan total semua cabang.', `<div class="form-grid">${branchField()}<div class="field"><label>Kategori</label><select name="category">${categories.map((item) => `<option>${item}</option>`).join('')}</select></div><div class="field"><label>Nominal</label><input name="amount" type="number" min="1" required /></div><div class="field full"><label>Keterangan</label><input name="description" required placeholder="Contoh: listrik bulan ini" /></div></div>`, async (form) => { const { error } = await supabase.rpc('add_manual_cash_transaction', { _branch_id: form.get('branch_id'), _direction: direction, _category: form.get('category'), _amount: Number(form.get('amount')), _description: String(form.get('description')).trim() }); if (error) throw error; toast(income ? 'Pemasukan tercatat.' : 'Pengeluaran tercatat.'); await showPage('finance'); }, 'Simpan transaksi');
 }
 
