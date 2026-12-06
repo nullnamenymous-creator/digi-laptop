@@ -108,21 +108,25 @@ export async function downloadProductCatalog({ store, branch, products }) {
   for (let pageIndex = 0; pageIndex < pageCount; pageIndex += 1) {
     const page = pdf.addPage(PageSizes.A4);
     const top = height - 22;
-    const bannerY = top - bannerHeight;
-    page.drawRectangle({ x: margin, y: bannerY, width: width - margin * 2, height: bannerHeight, color: colors.pale });
-    page.drawImage(banner, { x: (width - bannerWidth) / 2, y: bannerY, width: bannerWidth, height: bannerHeight });
-    const branchText = `Cabang ${printableText(branch)}  |  ${products.length} pilihan laptop  |  ${today}`;
-    const infoSize = 6.7;
-    const branchWidth = regular.widthOfTextAtSize(branchText, infoSize);
-    page.drawText(branchText, { x: width - margin - branchWidth, y: bannerY - 12, size: infoSize, font: regular, color: colors.muted });
-    page.drawLine({ start: { x: margin, y: bannerY - 18 }, end: { x: width - margin, y: bannerY - 18 }, thickness: 0.8, color: colors.greenMid });
+    let productTop = top - 25;
+    if (pageIndex === 0) {
+      const bannerY = top - bannerHeight;
+      page.drawRectangle({ x: margin, y: bannerY, width: width - margin * 2, height: bannerHeight, color: colors.pale });
+      page.drawImage(banner, { x: (width - bannerWidth) / 2, y: bannerY, width: bannerWidth, height: bannerHeight });
+      const branchText = `Cabang ${printableText(branch)}  |  ${products.length} pilihan laptop  |  ${today}`;
+      const infoSize = 6.7;
+      const branchWidth = regular.widthOfTextAtSize(branchText, infoSize);
+      page.drawText(branchText, { x: width - margin - branchWidth, y: bannerY - 12, size: infoSize, font: regular, color: colors.muted });
+      page.drawLine({ start: { x: margin, y: bannerY - 18 }, end: { x: width - margin, y: bannerY - 18 }, thickness: 0.8, color: colors.greenMid });
+      productTop = bannerY - 25;
+    }
 
     const pageProducts = products.slice(pageIndex * perPage, (pageIndex + 1) * perPage);
     pageProducts.forEach((product, localIndex) => {
       const column = localIndex % columns;
       const row = Math.floor(localIndex / columns);
       const x = margin + column * (cardWidth + gapX);
-      const cardTop = bannerY - 25 - row * (cardHeight + gapY);
+      const cardTop = productTop - row * (cardHeight + gapY);
       const y = cardTop - cardHeight;
       page.drawRectangle({ x, y, width: cardWidth, height: cardHeight, color: colors.white, borderColor: colors.border, borderWidth: 0.8 });
 
