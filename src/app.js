@@ -2342,7 +2342,7 @@ async function inventoryPage(page) {
       </div>
     </article>`;
   }).join('');
-  const action = `<button class="btn" id="download-product-catalog">Download katalog produk</button>${canSelectBranches() ? '<button class="btn" id="branch-public-catalog-links">Link katalog tiap cabang</button>' : ''}${canManage() ? '<button class="btn" id="export-products">Ekspor CSV</button><label class="btn">Impor CSV<input id="import-products" type="file" accept=".csv,text/csv" hidden /></label>' : ''}`;
+  const action = `${canEditProducts() ? '<button class="btn primary" id="add-product">＋ Tambah produk</button>' : ''}<button class="btn" id="download-product-catalog">Download katalog produk</button>${canSelectBranches() ? '<button class="btn" id="branch-public-catalog-links">Link katalog tiap cabang</button>' : ''}${canManage() ? '<button class="btn" id="export-products">Ekspor CSV</button><label class="btn">Impor CSV<input id="import-products" type="file" accept=".csv,text/csv" hidden /></label>' : ''}`;
   const laptopUnits = stock.filter((item) => products.find((product) => product.id === item.product_id)?.category === 'Laptop');
   const componentLots = stock.filter((item) => products.find((product) => product.id === item.product_id)?.category !== 'Laptop');
   const unitCountFor = (status) => laptopUnits.filter((item) => item.status === status).reduce((sum, item) => sum + Number(item.quantity || 1), 0);
@@ -2364,7 +2364,7 @@ async function inventoryPage(page) {
   const catalogSectionWithToolbar = catalogSection.replace('<div class="inventory-product-grid" id="inventory-rows"></div>', withdrawToolbar + '<div class="inventory-product-grid" id="inventory-rows"></div>');
 
   page.innerHTML = `${header('Produk & stok', 'Pantau unit laptop per barcode dan stok sparepart per lot. Stok siap jual mencakup stok awal dan unit yang sudah tersedia setelah QC.', action)}
-    <div class="notice" style="margin-top:12px"><b>Penambahan barang dan stok:</b> catat dari menu Laptop masuk → Penerimaan & barcode. Sparepart masuk melalui tombol Terima sparepart di halaman tersebut.</div>
+    <div class="notice" style="margin-top:12px"><b>Catatan penting:</b> tombol Tambah produk hanya untuk mendaftarkan laptop yang normal, tanpa kendala, dan siap dijual; tombol ini tidak menambah unit stok. Laptop baru/borongan atau yang perlu perbaikan dicatat dari Laptop masuk → Penerimaan &amp; barcode. Penambahan sparepart juga melalui halaman Penerimaan &amp; barcode.</div>
     <section class="panel inventory-branch-summary"><div><div class="panel-title">${inventoryBranchName}</div><div class="panel-sub">${branchProducts.length} model tercatat · ${[...totals.values()].reduce((sum, quantity) => sum + quantity, 0)} unit ${readyStockLabel().toLowerCase()}</div></div>${branchPicker}</section>
     <section class="cards laptop-unit-summary">
       <button type="button" class="card unit-summary-button" aria-controls="laptop-unit-rows" aria-pressed="false" data-unit-filter="pending_qc"><span class="card-label">Laptop menunggu QC<span aria-hidden="true">↗</span></span><span class="card-value">${unitCountFor('pending_qc')} <small>unit</small></span><span class="card-sub">Belum masuk stok jual</span></button>
@@ -2541,6 +2541,7 @@ async function inventoryPage(page) {
     partsButton.addEventListener('click', () => showPage('parts_stock')); page.querySelector('.head-actions').append(partsButton);
   }
 
+  page.querySelector('#add-product')?.addEventListener('click', () => productModal());
   page.querySelector('#download-product-catalog')?.addEventListener('click', () => openInventoryCatalogPicker({ page, products, totals, branchId }));
   page.querySelector('#branch-public-catalog-links')?.addEventListener('click', openBranchCatalogLinks);
 
