@@ -1221,7 +1221,7 @@ async function adminStockWorkflowPage(page, stage) {
       const intakeDetails = stage === 'qc_new' ? `<div class="field-hint">Supplier: ${esc(unit.supplier || 'Tidak tercatat')}</div><div class="field-hint">Diterima: ${esc(receivedDate)}</div>` : '';
       const serviceActions = job ? `<button type="button" class="small-btn primary" data-tech-work="${job.id}">Kerjakan Unit</button><button type="button" class="small-btn danger" data-tech-scrap="${unit.id}">Pindahkan ke gudang scrap</button>` : 'Pekerjaan perbaikan tidak ditemukan. Buka detail unit untuk memeriksa riwayat.';
       const actions = stage==='qc_new' && unit.status==='awaiting_qc_handover' ? `<button type="button" class="small-btn primary" data-legacy-qc-accept="${unit.id}">Cek akhir & masukkan stok</button><button type="button" class="small-btn danger" data-archive-test="${unit.id}">Arsip uji coba</button>`
-        : stage==='qc_new' ? `<button type="button" class="small-btn" data-tech-check="${unit.id}">Periksa & catat unit</button><button type="button" class="small-btn danger" data-archive-test="${unit.id}">Arsip uji coba</button>`
+        : stage==='qc_new' ? `<button type="button" class="small-btn" data-tech-check="${unit.id}">Periksa unit</button><button type="button" class="small-btn danger" data-archive-test="${unit.id}">Arsip uji coba</button>`
         : stage==='qc_service' ? serviceActions
         : ['qc_parts','qc_repair'].includes(stage) && job ? serviceActions
         : ['qc_parts','qc_repair'].includes(stage) ? 'Pekerjaan repair tidak ditemukan. Buka detail unit untuk memeriksa riwayat.' : stage==='qc_dispatch' ? 'Menunggu scan penerimaan fisik Admin Pusat' : 'Tidak dapat dijual';
@@ -1547,7 +1547,7 @@ async function stockQcModal(item) {
   const host = openModal(isBulkIntake ? (finalQc ? 'QC akhir laptop' : 'QC laptop borongan') : (finalQc ? 'Pemeriksaan QC akhir' : 'Pemeriksaan laptop masuk'), isBulkIntake && !finalQc
     ? 'Periksa barcode satu per satu. Catat model, spesifikasi, modal tunai, dan kondisi unit. Unit normal langsung masuk stok; unit bermasalah dikerjakan Admin Pusat di tab Perbaikan unit.'
     : finalQc ? 'Tentukan hasil pemeriksaan Admin: masukkan unit yang lolos ke stok atau arahkan kembali ke Perbaikan unit.' : 'Pilih hasil sortir dan catat kondisi unit.',
-    `<div class="form-grid"><div class="notice full"><b>Barcode unit (sudah ditempel): ${esc(item.barcode)}</b> · Supplier: ${esc(item.supplier || '—')}</div>${modelField}${isBulkIntake && !finalQc ? '<div class="field"><label>Modal beli tunai per unit</label><input name="unit_cost" type="number" min="1" step="1" required /></div>' : ''}<div class="field full"><label>Hasil pemeriksaan</label><select name="decision"><option value="available">Lolos pemeriksaan · masuk stok siap jual / mutasi</option><option value="repair_needed">Perlu diperbaiki oleh Admin Pusat</option><option value="waiting_parts">Butuh sparepart internal</option><option value="not_sellable">Karantina / retur supplier</option><option value="scrap">Scrap / kanibal part · tidak dijual</option></select></div>${isBulkIntake && !finalQc ? '<div class="field full"><label>Jenis kendala untuk Perbaikan unit (wajib jika diteruskan)</label><select name="issue_type"><option value="">Pilih kendala</option><option>Butuh sparepart / upgrade komponen</option><option>Perbaikan engsel</option><option>Perbaikan body / casing</option><option>Perbaikan speaker / audio</option><option>Perbaikan keyboard</option><option>Perbaikan layar</option><option>Perbaikan port / pengisian daya</option><option>Perbaikan motherboard</option><option>Kendala lain</option></select></div>' : ''}<div class="field full"><label>Kondisi / minus unit</label><textarea name="notes" rows="4" required placeholder="Contoh: hidup normal, baterai drop; atau mati, casing retak berat. Tulis 'Normal' bila tidak ada minus."></textarea></div></div>`, async (form) => {
+    `<div class="form-grid"><div class="notice full"><b>Barcode unit (sudah ditempel): ${esc(item.barcode)}</b> · Supplier: ${esc(item.supplier || '—')}</div>${modelField}${isBulkIntake && !finalQc ? '<div class="field"><label>Modal beli tunai per unit</label><input name="unit_cost" type="number" min="1" step="1" required /></div>' : ''}<div class="field full"><label>Hasil pemeriksaan</label><select name="decision"><option value="available">Lolos · masuk stok siap jual / mutasi</option><option value="repair_needed">Perlu perbaikan · lanjut ke Perbaikan unit Admin Pusat</option><option value="not_sellable">Karantina / retur supplier</option><option value="scrap">Scrap / kanibal part · pindahkan ke gudang scrap</option></select></div>${isBulkIntake && !finalQc ? '<div class="field full qc-issue-type-field" hidden><label>Jenis kendala (pilih bila perlu perbaikan)</label><select name="issue_type"><option value="">Pilih kendala</option><option>Butuh sparepart / upgrade komponen</option><option>Perbaikan engsel</option><option>Perbaikan body / casing</option><option>Perbaikan speaker / audio</option><option>Perbaikan keyboard</option><option>Perbaikan layar</option><option>Perbaikan port / pengisian daya</option><option>Perbaikan motherboard</option><option>Kendala lain</option></select></div>' : ''}<div class="field full"><label>Kondisi / minus unit</label><textarea name="notes" rows="4" required placeholder="Contoh: hidup normal, baterai drop; atau mati, casing retak berat. Tulis 'Normal' bila tidak ada minus."></textarea></div></div>`, async (form) => {
       let productId = item.product_id;
       let newProduct = null;
       let unitCost = Number(item.acquisition_cost || 0);
@@ -1570,7 +1570,7 @@ async function stockQcModal(item) {
         }
         const decision = String(form.get('decision') || '');
         let notes = String(form.get('notes') || '').trim();
-        if (!finalQc && ['repair_needed','waiting_parts'].includes(decision)) {
+        if (!finalQc && decision === 'repair_needed') {
           const issueType = String(form.get('issue_type') || '').trim();
           if (!issueType) throw new Error('Pilih jenis kendala agar Admin Pusat tahu tindakan yang perlu dilakukan.');
           notes = `[Kendala: ${issueType}] ${notes}`;
@@ -1600,6 +1600,17 @@ async function stockQcModal(item) {
       form.new_model.required = isNew;
     };
     pick.addEventListener('change', syncProductPick);
+    const decisionField = form.querySelector('[name="decision"]');
+    const issueField = form.querySelector('.qc-issue-type-field');
+    const issueSelect = form.querySelector('[name="issue_type"]');
+    const syncIssueField = () => {
+      const needsIssue = decisionField.value === 'repair_needed';
+      issueField.hidden = !needsIssue;
+      issueSelect.required = needsIssue;
+      if (!needsIssue) issueSelect.value = '';
+    };
+    decisionField.addEventListener('change', syncIssueField);
+    syncIssueField();
     bindProductPhotoPicker(form);
     syncProductPick();
   }
