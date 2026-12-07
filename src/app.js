@@ -259,14 +259,7 @@ function showShell() {
   </nav>` : '';
   const branchOptions = canSelectBranches() ? state.branches.map((branch) => `<option value="${branch.id}"${state.branchId === branch.id ? ' selected' : ''}>${esc(branch.name)}</option>`).join('') : `<option value="${state.profile.branch_id}">${esc(branchName(state.profile.branch_id))}</option>`;
   const roleLabel = canManage() ? 'Pemilik toko' : staffRoleLabel(state.profile.role);
-  const supportMessage = encodeURIComponent('Halo, saya Admin Pusat Digi-Laptop. Saya ingin konsultasi penggunaan aplikasi atau melaporkan bug.\n\nHalaman: \nPertanyaan atau kendala: ');
-  const supportLink = isCentralAdmin() ? `<div class="central-support">
-    <a href="https://wa.me/6281298406844?text=${supportMessage}" target="_blank" rel="noopener noreferrer"
-      aria-label="Konsultasi penggunaan dan lapor bug lewat WhatsApp">
-      <span class="central-support-icon" aria-hidden="true">?</span> Bantuan WhatsApp
-    </a>
-  </div>` : '';
-  root.innerHTML = `<div class="app${mobileNav ? ' staff-mobile-tabs' : ''}" data-role="${esc(state.profile.role)}" data-branch-theme="${selectedBranchTheme()}"><aside class="sidebar" id="sidebar"><a class="brand" href="#dashboard"><img class="brand-mark" src="/store-logo-transparent.png" alt="Logo DIGITAL LAPTOP JOMBANG" /><span class="brand-text"><b>Digital Laptop</b><small>Jombang</small></span></a><nav class="nav">${navHtml}</nav><div class="side-spacer"></div><div class="side-bottom"><div class="profile"><span class="avatar">${esc(initials(state.profile.full_name))}</span><span class="profile-meta"><b>${esc(state.profile.full_name || 'Pengguna')}</b><span>${roleLabel}</span></span><button class="logout" type="button" data-logout>Keluar</button></div></div></aside><button class="sidebar-backdrop" type="button" id="sidebar-backdrop" aria-label="Tutup menu" tabindex="-1"></button><main class="main"><header class="topbar"><button class="mobile-menu" id="mobile-menu" aria-label="Buka menu" aria-controls="sidebar" aria-expanded="false">☰</button><div class="crumb"><b id="crumb-label">${pageLabel(state.page)}</b></div><div class="top-tools"><span class="online-label"><i></i><span id="connect-label">Online</span></span><select class="branch-select" id="branch-select" aria-label="Pilih cabang">${branchOptions}</select><button class="logout top-logout" type="button" id="print-settings">Printer</button></div></header>${supportLink}<section class="page" id="page"></section><footer class="footer"><span>© ${new Date().getFullYear()} Digital Laptop</span><span>Operasional DIGITAL LAPTOP JOMBANG</span></footer></main>${mobileNav}<div id="modal-root"></div></div>`;
+  root.innerHTML = `<div class="app${mobileNav ? ' staff-mobile-tabs' : ''}" data-role="${esc(state.profile.role)}" data-branch-theme="${selectedBranchTheme()}"><aside class="sidebar" id="sidebar"><a class="brand" href="#dashboard"><img class="brand-mark" src="/store-logo-transparent.png" alt="Logo DIGITAL LAPTOP JOMBANG" /><span class="brand-text"><b>Digital Laptop</b><small>Jombang</small></span></a><nav class="nav">${navHtml}</nav><div class="side-spacer"></div><div class="side-bottom"><div class="profile"><span class="avatar">${esc(initials(state.profile.full_name))}</span><span class="profile-meta"><b>${esc(state.profile.full_name || 'Pengguna')}</b><span>${roleLabel}</span></span><button class="logout" type="button" data-logout>Keluar</button></div></div></aside><button class="sidebar-backdrop" type="button" id="sidebar-backdrop" aria-label="Tutup menu" tabindex="-1"></button><main class="main"><header class="topbar"><button class="mobile-menu" id="mobile-menu" aria-label="Buka menu" aria-controls="sidebar" aria-expanded="false">☰</button><div class="crumb"><b id="crumb-label">${pageLabel(state.page)}</b></div><div class="top-tools"><span class="online-label"><i></i><span id="connect-label">Online</span></span><select class="branch-select" id="branch-select" aria-label="Pilih cabang">${branchOptions}</select><button class="logout top-logout" type="button" id="print-settings">Printer</button></div></header><section class="page" id="page"></section><footer class="footer"><span>© ${new Date().getFullYear()} Digital Laptop</span><span>Operasional DIGITAL LAPTOP JOMBANG</span></footer></main>${mobileNav}<div id="modal-root"></div></div>`;
   const nav = document.querySelector('.nav');
   nav.addEventListener('click', (event) => {
     const tab = event.target.closest('[data-qc-view]');
@@ -571,11 +564,13 @@ const adminLaptopWorkflowTabs = [
 async function adminLaptopWorkflowPage(page) {
   const tab = adminLaptopWorkflowTabs.some(([key]) => key === state.qcWorkflowTab) ? state.qcWorkflowTab : 'qc_new';
   state.qcWorkflowTab = tab;
-  if (tab === 'qc_new') await adminStockWorkflowPage(page, 'qc_new');
-  else if (tab === 'qc_service') await adminStockWorkflowPage(page, 'qc_service');
-  else await qcArchivePage(page);
+  const tabCounts = tab === 'qc_archive'
+    ? await qcArchivePage(page)
+    : await adminStockWorkflowPage(page, tab === 'qc_new' ? 'qc_new' : 'qc_service');
   if (!page.isConnected) return;
-  page.insertAdjacentHTML('afterbegin', `<nav class="admin-workflow-tabs" aria-label="Tahapan laptop">${adminLaptopWorkflowTabs.map(([key, label]) => `<button type="button" class="small-btn${tab === key ? ' primary' : ''}" data-admin-workflow-tab="${key}" aria-current="${tab === key ? 'page' : 'false'}">${label}</button>`).join('')}</nav>`);
+  page.querySelector('.page-head')?.classList.add('admin-workflow-page-head');
+  page.querySelector('.cards')?.classList.add('admin-workflow-count-cards');
+  page.insertAdjacentHTML('afterbegin', `<nav class="admin-workflow-tabs" aria-label="Tahapan laptop">${adminLaptopWorkflowTabs.map(([key, label]) => `<button type="button" class="small-btn${tab === key ? ' primary' : ''}" data-admin-workflow-tab="${key}" aria-current="${tab === key ? 'page' : 'false'}"><span>${label}</span><span class="workflow-tab-count" aria-label="${Number(tabCounts?.[key] || 0)} unit">${Number(tabCounts?.[key] || 0)}</span></button>`).join('')}</nav>`);
   page.querySelectorAll('[data-admin-workflow-tab]').forEach(button => button.addEventListener('click', () => {
     state.qcWorkflowTab = button.dataset.adminWorkflowTab;
     showPage('qc_workflow');
@@ -1199,6 +1194,11 @@ async function adminStockWorkflowPage(page, stage) {
   const wizardReady = wizardCounts.available||0;
   const wizardComplete = wizardUnits.length>0 && wizardWaitingQc===0 && wizardWaitingService===0 && wizardWaitingAdmin===0;
   const rows = units.filter(unit => String(unit.products?.category || '').toLowerCase()==='laptop' && statuses.includes(unit.status) && !unit.test_archived_at && (stage==='qc_new'&&state.qcWizardBatch ? unit.intake_batch_id===state.qcWizardBatch : true) && (stage==='qc_parts' ? !hasRepairInput(unit) : stage==='qc_repair' ? hasRepairInput(unit) : true));
+  const activeLaptopUnits = units.filter(unit => String(unit.products?.category || '').toLowerCase() === 'laptop' && !unit.test_archived_at);
+  const tabCounts = {
+    qc_new: activeLaptopUnits.filter(unit => ['pending_qc', 'awaiting_qc_handover'].includes(unit.status)).length,
+    qc_service: activeLaptopUnits.filter(unit => ['waiting_parts', 'repair_needed', 'repairing'].includes(unit.status)).length,
+  };
   const jobFor = unit => jobs.find(job => job.stock_item_id===unit.id && ['repair_needed','repairing','waiting_parts','pending_final_qc'].includes(job.status));
   const messages = {
     qc_new:'Periksa setiap barcode, pilih model laptop, catat kondisi dan modal beli. Unit normal langsung masuk stok siap jual/mutasi; unit bermasalah lanjut ke Perbaikan unit.',
@@ -1222,7 +1222,7 @@ async function adminStockWorkflowPage(page, stage) {
       const intakeDetails = stage === 'qc_new' ? `<div class="field-hint">Supplier: ${esc(unit.supplier || 'Tidak tercatat')}</div><div class="field-hint">Diterima: ${esc(receivedDate)}</div>` : '';
       const serviceActions = job ? `<button type="button" class="small-btn primary" data-tech-work="${job.id}">Kerjakan Unit</button><button type="button" class="small-btn danger" data-tech-scrap="${unit.id}">Pindahkan ke gudang scrap</button>` : 'Pekerjaan perbaikan tidak ditemukan. Buka detail unit untuk memeriksa riwayat.';
       const actions = stage==='qc_new' && unit.status==='awaiting_qc_handover' ? `<button type="button" class="small-btn primary" data-legacy-qc-accept="${unit.id}">Cek akhir & masukkan stok</button><button type="button" class="small-btn danger" data-archive-test="${unit.id}">Arsip uji coba</button>`
-        : stage==='qc_new' ? `<button type="button" class="small-btn" data-tech-check="${unit.id}">Periksa unit</button><button type="button" class="small-btn danger" data-archive-test="${unit.id}">Arsip uji coba</button>`
+        : stage==='qc_new' ? `<button type="button" class="small-btn primary" data-tech-check="${unit.id}">Periksa unit</button><button type="button" class="small-btn danger" data-archive-test="${unit.id}">Arsip uji coba</button>`
         : stage==='qc_service' ? serviceActions
         : ['qc_parts','qc_repair'].includes(stage) && job ? serviceActions
         : ['qc_parts','qc_repair'].includes(stage) ? 'Pekerjaan repair tidak ditemukan. Buka detail unit untuk memeriksa riwayat.' : stage==='qc_dispatch' ? 'Menunggu scan penerimaan fisik Admin Pusat' : 'Tidak dapat dijual';
@@ -1257,6 +1257,7 @@ async function adminStockWorkflowPage(page, stage) {
     if(unit&&job)workQcUnitModal(unit,job,stage);
   }));
   page.querySelectorAll('[data-tech-scrap]').forEach(button=>button.addEventListener('click',()=>scrapQcUnitModal(button.dataset.techScrap)));
+  return tabCounts;
 }
 
 async function scrapWarehousePage(page) {
@@ -1440,6 +1441,7 @@ async function qcArchivePage(page) {
         toast('Unit dipulihkan ke antrean QC akhir Admin Pusat.'); await showPage('qc_archive');
       },'Pulihkan ke antrean QC');
   }));
+  return { qc_archive: units.length };
 }
 
 async function qcResultsPanel() {
@@ -2388,8 +2390,8 @@ async function inventoryPage(page) {
       const summary = document.createElement('summary');
       summary.className = 'inventory-unit-summary';
       summary.innerHTML = '<span><strong>Rincian laptop per barcode</strong><small>Satu baris untuk satu laptop. Buka untuk cetak label atau koreksi unit.</small></span><span class="inventory-unit-count">Per unit</span>';
-      unitDetails.append(summary, unitPanel);
       unitPanel.before(unitDetails);
+      unitDetails.append(summary, unitPanel);
       if (window.matchMedia('(min-width: 741px)').matches) unitDetails.open = true;
     }
   }
