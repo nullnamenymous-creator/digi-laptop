@@ -570,7 +570,7 @@ async function adminLaptopWorkflowPage(page) {
   if (!page.isConnected) return;
   page.querySelector('.page-head')?.classList.add('admin-workflow-page-head');
   page.querySelector('.cards')?.classList.add('admin-workflow-count-cards');
-  page.insertAdjacentHTML('afterbegin', `<nav class="admin-workflow-tabs" aria-label="Tahapan laptop">${adminLaptopWorkflowTabs.map(([key, label]) => `<button type="button" class="small-btn${tab === key ? ' primary' : ''}" data-admin-workflow-tab="${key}" aria-current="${tab === key ? 'page' : 'false'}"><span>${label}</span><span class="workflow-tab-count" aria-label="${Number(tabCounts?.[key] || 0)} unit">${Number(tabCounts?.[key] || 0)}</span></button>`).join('')}</nav>`);
+  page.insertAdjacentHTML('afterbegin', `<nav class="admin-workflow-tabs" aria-label="Tahapan laptop">${adminLaptopWorkflowTabs.map(([key, label]) => { const count = Number(tabCounts?.[key] || 0); return `<button type="button" class="small-btn${tab === key ? ' primary' : ''}" data-admin-workflow-tab="${key}" aria-current="${tab === key ? 'page' : 'false'}"><span>${label}</span><span class="workflow-tab-count" aria-label="${count} unit, total semua tanggal" title="Total antrean semua tanggal">${count}</span></button>`; }).join('')}</nav>`);
   page.querySelectorAll('[data-admin-workflow-tab]').forEach(button => button.addEventListener('click', () => {
     state.qcWorkflowTab = button.dataset.adminWorkflowTab;
     showPage('qc_workflow');
@@ -1177,9 +1177,10 @@ async function adminStockWorkflowPage(page, stage) {
   if (!canAdminQc()) throw new Error('Penerimaan, pemeriksaan, dan repair stok hanya untuk Admin Pusat dan Pemilik di Cabang Pusat.');
   if (stage === 'qc_new') state.qcWizardBatch = localStorage.getItem(qcWizardStorageKey()) || '';
   const branchId = state.branchId;
-  const [units, jobs] = await Promise.all([
+  const [units, jobs, archivedUnits] = await Promise.all([
     fetchAllRows(supabase.from('stock_items').select('id,barcode,serial_number,supplier,supplier_barcode,created_at,intake_batch_id,status,qc_stage,qc_at,qc_started_at,qc_notes,acquisition_cost,test_archived_at,products(name,sku,category)').eq('branch_id',branchId).order('created_at')),
     fetchAllRows(supabase.from('stock_repairs').select('id,stock_item_id,issue,status,resolution,labor_cost,updated_at,stock_repair_parts(id,product_name,quantity,cost,external_supplier,paid_at,labor_recorded_at)').eq('branch_id',branchId).order('updated_at',{ascending:false})),
+    fetchAllRows(supabase.from('qc_test_archive_log').select('id').eq('branch_id',branchId)),
   ]);
   if (!page.isConnected || state.branchId !== branchId) return;
   const stages = {qc_new:['Periksa laptop masuk',['pending_qc','awaiting_qc_handover']],qc_parts:['Unit perlu part',['waiting_parts','repair_needed','repairing']],qc_repair:['Perbaikan unit',['repairing']],qc_service:['Perbaikan unit',['waiting_parts','repair_needed','repairing']],qc_scrap:['Scrap / kanibal',['scrap','not_sellable']],qc_dispatch:['Unit perlu cek akhir',['awaiting_qc_handover']]};
@@ -1198,6 +1199,7 @@ async function adminStockWorkflowPage(page, stage) {
   const tabCounts = {
     qc_new: activeLaptopUnits.filter(unit => ['pending_qc', 'awaiting_qc_handover'].includes(unit.status)).length,
     qc_service: activeLaptopUnits.filter(unit => ['waiting_parts', 'repair_needed', 'repairing'].includes(unit.status)).length,
+    qc_archive: archivedUnits.length,
   };
   const jobFor = unit => jobs.find(job => job.stock_item_id===unit.id && ['repair_needed','repairing','waiting_parts','pending_final_qc'].includes(job.status));
   const messages = {
@@ -1424,7 +1426,10 @@ function archiveTestLaptopModal(item) {
 async function qcArchivePage(page) {
   if (!canAdminQc()) throw new Error('Arsip uji coba hanya untuk Admin Pusat dan Pemilik.');
   const branchId=state.branchId;
-  const units=await fetchAllRows(supabase.from('qc_test_archive_log').select('*').eq('branch_id',branchId).order('archived_at',{ascending:false}));
+  const [units,activeUnits]=await Promise.all([
+    fetchAllRows(supabase.from('qc_test_archive_log').select('*').eq('branch_id',branchId).order('archived_at',{ascending:false})),
+    fetchAllRows(supabase.from('stock_items').select('status,products!inner(category)').eq('branch_id',branchId).eq('products.category','Laptop').is('test_archived_at',null)),
+  ]);
   if(!page.isConnected || state.branchId!==branchId)return;
   page.innerHTML=`${header('Arsip uji coba','Unit yang diarsipkan keluar dari antrean dan stok aktif. Riwayat pembelian, sparepart, QC, dan keputusan Admin tetap tersimpan.', '<button type="button" class="btn" id="archive-back-quality">Kembali ke proses laptop</button>')}
     <div class="notice">Pulihkan hanya jika unit ternyata bukan data uji coba. Pemulihan selalu mengembalikan unit ke antrean QC akhir Admin Pusat, bukan langsung ke stok jual.</div>
@@ -1441,7 +1446,11 @@ async function qcArchivePage(page) {
         toast('Unit dipulihkan ke antrean QC akhir Admin Pusat.'); await showPage('qc_archive');
       },'Pulihkan ke antrean QC');
   }));
-  return { qc_archive: units.length };
+  return {
+    qc_new: activeUnits.filter(item=>['pending_qc','awaiting_qc_handover'].includes(item.status)).length,
+    qc_service: activeUnits.filter(item=>['waiting_parts','repair_needed','repairing'].includes(item.status)).length,
+    qc_archive: units.length,
+  };
 }
 
 async function qcResultsPanel() {
