@@ -2237,6 +2237,30 @@ function openInventoryCatalogPicker({ page, products, totals, branchId }) {
   selectAll.addEventListener('change', () => rows.filter((row) => !row.hidden).forEach((row) => { row.querySelector('input').checked = selectAll.checked; }));
 }
 
+function withdrawSelectedStockModal(units, branchId, organizationId) {
+  if (!canEditProducts() || !units.length) return;
+  if (units.length > 100) return toast('Pilih maksimal 100 unit dalam satu kali koreksi.', true);
+  const preview = units.slice(0, 12).map((unit) => `<li><b>${esc(unit.barcode)}</b> · ${esc(unit.product_name)}</li>`).join('');
+  const host = openModal('Keluarkan unit terpilih dari stok?',
+    'Unit akan hilang dari stok siap jual, tetapi produk, barcode, dan riwayat tetap tersimpan.',
+    `<div class="notice"><b>${units.length} unit</b> dari cabang ${esc(branchName(branchId))} akan dikeluarkan. Ini bukan penghapusan permanen.</div>
+      <details class="product-form-photos"><summary>Lihat unit yang ditandai</summary><ul class="inventory-withdraw-preview">${preview}</ul>${units.length > 12 ? `<small>dan ${units.length - 12} unit lainnya.</small>` : ''}</details>
+      <div class="field"><label for="inventory-withdraw-reason">Alasan koreksi</label><textarea id="inventory-withdraw-reason" name="reason" rows="3" minlength="3" maxlength="300" required placeholder="Contoh: barang rusak, salah input, atau dikeluarkan dari penjualan"></textarea></div>`,
+    async (form) => {
+      if (!canEditProducts() || state.branchId !== branchId || state.organization?.id !== organizationId) throw new Error('Cabang atau akses berubah. Muat ulang halaman sebelum mencoba lagi.');
+      const reason = String(form.get('reason') || '').trim();
+      if (reason.length < 3 || reason.length > 300) throw new Error('Isi alasan koreksi sepanjang 3 sampai 300 karakter.');
+      const { data, error } = await supabase.rpc('withdraw_stock_units', {
+        _unit_ids: units.map((unit) => unit.id),
+        _branch_id: branchId,
+        _reason: reason,
+      });
+      if (error) throw error;
+      toast(`${Number(data || units.length)} unit dikeluarkan dari stok. Riwayat tetap tersimpan.`);
+      if (state.page === 'inventory' && state.branchId === branchId) await showPage('inventory');
+    }, `Keluarkan ${units.length} unit`);
+}
+
 async function inventoryPage(page) {
   if (canManage() && state.inventoryArchiveOpen) return inventoryArchivePage(page);
   const branchId = state.branchId;
@@ -2276,8 +2300,14 @@ async function inventoryPage(page) {
   const normalizeBrand = (brand) => String(brand || '').trim().toLocaleLowerCase('id');
   const brandsByKey = new Map(products.filter((product) => normalizeBrand(product.brand)).map((product) => [normalizeBrand(product.brand), product.brand.trim()]));
   const productBrands = [...brandsByKey.values()].sort((a,b) => a.localeCompare(b, 'id'));
-  const renderProductCards = (items) => items.map((product) => `
-    <article class="inventory-product-card">
+  const selectedWithdrawProducts = new Set();
+  const readyUnitsForProduct = (productId) => (stockByProduct.get(productId) || [])
+    .filter((item) => item.branch_id === branchId && item.status === 'available' && Number(item.quantity) === 1);
+  const selectedWithdrawUnits = () => [...selectedWithdrawProducts].flatMap((productId) => readyUnitsForProduct(productId));
+  const renderProductCards = (items) => items.map((product) => {
+    const readyUnits = readyUnitsForProduct(product.id);
+    return `
+    <article class="inventory-product-card" data-product-card="${esc(product.id)}">
       <div class="inventory-product-image">${product.image_path ? `<img loading="lazy" src="${esc(productImageUrl(product.image_path))}" alt="${esc(product.name)}" />` : '<span>Foto belum ada</span>'}</div>
       <div class="inventory-product-body">
         <div class="field-hint">${esc(product.category)} · ${esc(product.sku)}</div>
@@ -2289,13 +2319,15 @@ async function inventoryPage(page) {
         </div>
         <div class="field-hint">Reseller ${money(product.reseller_price)}</div>
         <div class="field-hint">Menunggu QC: ${(stockByProduct.get(product.id) || []).filter((item) => item.status === 'pending_qc').length} · Repair: ${(stockByProduct.get(product.id) || []).filter((item) => repairStatuses.has(item.status)).length} · Terjual: ${(stockByProduct.get(product.id) || []).filter((item) => item.status === 'sold').length}</div>
+        ${canEditProducts() && readyUnits.length ? `<label class="inventory-stock-select"><input type="checkbox" data-withdraw-product="${esc(product.id)}" ${selectedWithdrawProducts.has(product.id) ? 'checked' : ''} /><span>Tandai semua unit siap jual · ${readyUnits.length} unit</span></label>` : ''}
         <div class="inventory-product-actions">
           <button class="small-btn" data-view-product="${product.id}">Detail</button>
           ${(canEditProducts() || (state.profile.role === 'operator' && branchProductIds.has(product.id))) ? `<button class="small-btn" data-product-photo="${product.id}">${product.image_path ? 'Ganti foto' : '＋ Foto'}</button>` : ''}
           ${canEditProducts() ? `<button class="small-btn" data-edit-product="${product.id}">Edit produk</button>` : ''}${canManage() ? `<button class="small-btn" data-delete-product="${product.id}">Hapus</button>` : ''}
         </div>
       </div>
-    </article>`).join('');
+    </article>`;
+  }).join('');
   const action = `<button class="btn" id="download-product-catalog">Download katalog produk</button>${canSelectBranches() ? '<button class="btn" id="branch-public-catalog-links">Link katalog tiap cabang</button>' : ''}${canManage() ? '<button class="btn" id="export-products">Ekspor CSV</button><label class="btn">Impor CSV<input id="import-products" type="file" accept=".csv,text/csv" hidden /></label>' : ''}`;
   const laptopUnits = stock.filter((item) => products.find((product) => product.id === item.product_id)?.category === 'Laptop');
   const componentLots = stock.filter((item) => products.find((product) => product.id === item.product_id)?.category !== 'Laptop');
@@ -2314,6 +2346,9 @@ async function inventoryPage(page) {
     return `<tr><td class="product-name">${esc(product?.name || 'Barang')}<div class="field-hint">${esc(product?.sku || '')} · ${esc(item.barcode)}</div></td><td>${item.opening_batch_id ? 'Stok awal' : esc(item.supplier || '—')}</td><td><b>${Number(item.quantity || 0)}</b> unit</td><td><span class="pill ${badge}">${stockStatusText[item.status] || item.status}</span></td><td>${money(item.acquisition_cost)}</td><td><button class="small-btn" data-print-barcode="${esc(item.barcode)}">Cetak barcode lot</button></td></tr>`;
   }).join('');
   const catalogSection = `<section class="panel inventory-catalog-panel" style="margin-top:13px"><div class="panel-head inventory-panel-head"><div><div class="panel-title">Produk · ${inventoryBranchName}</div><div class="panel-sub"><strong id="inventory-match-count" aria-live="polite"></strong> · ${products.length} model di katalog · ${branchProducts.length} model memiliki catatan stok di ${esc(branchName(state.branchId))} · stok siap jual mengikuti cabang yang dipilih.</div></div><div class="inventory-controls"><select id="inventory-category" aria-label="Filter kategori"><option value="all">Semua kategori</option><option value="Laptop">Laptop</option><option value="Sparepart">Sparepart</option><option value="Aksesori">Aksesori</option><option value="Lainnya">Lainnya</option></select><select id="inventory-brand" aria-label="Filter merek"><option value="all">Semua merek</option>${productBrands.map((brand) => `<option value="${esc(brand)}">${esc(brand)}</option>`).join('')}</select><select id="inventory-stock" aria-label="Filter status stok"><option value="branch" selected>Produk di cabang ini</option>${canEditProducts() ? '<option value="all">Katalog toko (semua model)</option>' : ''}<option value="available">Ada stok siap jual</option><option value="empty">Stok kosong</option><option value="pending_qc">Menunggu QC</option><option value="repair">Dalam repair</option><option value="sold">Pernah terjual</option></select><input class="price-filter" id="inventory-min-price" type="number" min="0" placeholder="Harga min" aria-label="Harga minimum" /><input class="price-filter" id="inventory-max-price" type="number" min="0" placeholder="Harga max" aria-label="Harga maksimum" /><select id="inventory-sort" aria-label="Urutkan harga"><option value="default">Urutkan harga</option><option value="asc">Harga terendah</option><option value="desc">Harga tertinggi</option></select><input class="search" id="inventory-search" value="${esc(state.inventorySearchQuery || '')}" placeholder="Cari produk, SKU, atau kode unit" /></div></div><div class="inventory-product-grid" id="inventory-rows"></div><nav id="inventory-pagination" class="inventory-pagination" aria-label="Halaman katalog" hidden><button type="button" class="btn" id="inventory-previous">Sebelumnya</button><span id="inventory-page-status" aria-live="polite"></span><button type="button" class="btn" id="inventory-next">Berikutnya</button></nav></section>`;
+  const withdrawToolbar = canEditProducts() ? '<div class="inventory-bulk-withdraw" id="inventory-bulk-withdraw"><label><input type="checkbox" id="inventory-withdraw-page-select" /> Tandai semua stok siap jual di halaman ini</label><span id="inventory-withdraw-count" role="status">Belum ada unit ditandai</span><button type="button" class="btn danger" id="inventory-withdraw-selected" disabled>Keluarkan unit terpilih</button></div>' : '';
+  const catalogSectionWithToolbar = catalogSection.replace('<div class="inventory-product-grid" id="inventory-rows"></div>', withdrawToolbar + '<div class="inventory-product-grid" id="inventory-rows"></div>');
+
   page.innerHTML = `${header('Produk & stok', 'Pantau unit laptop per barcode dan stok sparepart per lot. Stok siap jual mencakup stok awal dan unit yang sudah tersedia setelah QC.', action)}
     <div class="notice" style="margin-top:12px"><b>Penambahan barang dan stok:</b> catat dari menu Laptop masuk → Penerimaan & barcode. Sparepart masuk melalui tombol Terima sparepart di halaman tersebut.</div>
     <section class="panel inventory-branch-summary"><div><div class="panel-title">${inventoryBranchName}</div><div class="panel-sub">${branchProducts.length} model tercatat · ${[...totals.values()].reduce((sum, quantity) => sum + quantity, 0)} unit ${readyStockLabel().toLowerCase()}</div></div>${branchPicker}</section>
@@ -2323,7 +2358,7 @@ async function inventoryPage(page) {
       <button type="button" class="card unit-summary-button" aria-controls="laptop-unit-rows" aria-pressed="false" data-unit-filter="repair"><span class="card-label">Laptop dalam repair<span aria-hidden="true">↗</span></span><span class="card-value">${[...repairStatuses].reduce((sum,status)=>sum+unitCountFor(status),0)} <small>unit</small></span><span class="card-sub">Repair atau menunggu sparepart</span></button>
       <button type="button" class="card unit-summary-button" aria-controls="laptop-unit-rows" aria-pressed="false" data-unit-filter="sold"><span class="card-label">Laptop terjual<span aria-hidden="true">↗</span></span><span class="card-value">${unitCountFor('sold')} <small>unit</small></span><span class="card-sub">QR garansi muncul bila unit bergaransi</span></button>
     </section>
-    ${catalogSection}
+    ${catalogSectionWithToolbar}
     <section class="panel table-panel stock-unit-panel"><div class="panel-head inventory-panel-head"><div><div class="panel-title">Unit laptop · ${inventoryBranchName}</div><div class="panel-sub">Setiap laptop tercatat sendiri berdasarkan barcode, mulai dari diterima sampai terjual.</div></div><div class="inventory-controls"><select id="unit-status-filter" aria-label="Filter status unit"><option value="all">Semua status</option><option value="pending_qc">Menunggu QC</option><option value="available">${readyStockLabel()}</option><option value="repair">Semua repair</option><option value="repair_needed">Perlu repair</option><option value="repairing">Sedang repair</option><option value="waiting_parts">Menunggu sparepart</option><option value="sold">Terjual</option><option value="withdrawn">Dikeluarkan lewat koreksi</option><option value="other">Scrap / retur / lainnya</option></select><input class="search" id="unit-search" aria-label="Cari kode penerimaan, barcode, nomor seri, supplier, atau model" placeholder="Cari kode penerimaan / barcode" /></div></div><div class="unit-label-tools"><label><input type="checkbox" id="unit-label-page" /> Pilih semua di halaman ini</label><span id="unit-label-count" role="status"></span><button type="button" class="small-btn" id="unit-label-clear" disabled>Hapus pilihan</button><button type="button" class="btn primary" id="unit-label-print" disabled>Cetak barcode terpilih</button></div><div class="table-wrap"><table class="laptop-unit-table" role="table"><thead><tr><th>BARCODE / UNIT</th><th>SERIAL / SUPPLIER</th><th>STATUS UNIT</th><th>MODAL PER UNIT</th><th>GARANSI</th><th>AKSI</th></tr></thead><tbody id="laptop-unit-rows">${renderLaptopUnits(laptopUnits)}<tr id="unit-filter-empty" hidden><td colspan="6"><div class="empty">Tidak ada unit laptop yang cocok dengan filter ini.</div></td></tr></tbody></table></div><nav class="inventory-pagination" id="unit-pagination" aria-label="Halaman unit laptop" hidden><button type="button" class="btn" id="unit-previous">Sebelumnya</button><span id="unit-page-status" aria-live="polite"></span><button type="button" class="btn" id="unit-next">Berikutnya</button></nav></section>
     <section class="panel table-panel" data-component-lots style="margin-top:13px"><div class="panel-head"><div><div class="panel-title">Stok sparepart & barang lot</div><div class="panel-sub">Kuantitas sparepart dicatat per lot dan berkurang saat dipakai servis atau dijual. ${componentLots.length} lot di cabang ini.</div></div></div><div class="table-wrap"><table><thead><tr><th>BARANG / BARCODE LOT</th><th>SUPPLIER</th><th>JUMLAH</th><th>STATUS</th><th>MODAL / UNIT</th><th>AKSI</th></tr></thead><tbody>${renderComponentLots(componentLots)||'<tr><td colspan="6"><div class="empty">Belum ada stok sparepart atau barang lot di cabang ini.</div></td></tr>'}</tbody></table></div></section>
     ${canEditProducts() ? `<section class="panel table-panel" id="opening-stock-history" style="margin-top:13px"><div class="panel-head"><div><div class="panel-title">Riwayat stok awal</div><div class="panel-sub">Cabang ${esc(branchName(branchId))}</div></div></div>
@@ -2487,6 +2522,25 @@ async function inventoryPage(page) {
   const previousPage = page.querySelector('#inventory-previous');
   const nextPage = page.querySelector('#inventory-next');
   const pageStatus = page.querySelector('#inventory-page-status');
+  const withdrawGrid = page.querySelector('#inventory-rows');
+  const withdrawPageSelect = page.querySelector('#inventory-withdraw-page-select');
+  const withdrawCount = page.querySelector('#inventory-withdraw-count');
+  const withdrawButton = page.querySelector('#inventory-withdraw-selected');
+  const refreshWithdrawSelection = () => {
+    if (!withdrawGrid || !withdrawPageSelect || !withdrawCount || !withdrawButton) return;
+    const units = selectedWithdrawUnits();
+    const selectedModels = [...selectedWithdrawProducts].filter((id) => readyUnitsForProduct(id).length).length;
+    withdrawCount.textContent = units.length > 100
+      ? `${selectedModels} produk · ${units.length} unit ditandai (maksimal 100 per koreksi)`
+      : units.length ? `${selectedModels} produk · ${units.length} unit ditandai` : 'Belum ada unit ditandai';
+    withdrawButton.disabled = !units.length || units.length > 100;
+    withdrawButton.textContent = units.length ? `Keluarkan ${units.length} unit terpilih` : 'Keluarkan unit terpilih';
+    const visible = [...withdrawGrid.querySelectorAll('[data-withdraw-product]')];
+    const marked = visible.filter((input) => input.checked).length;
+    withdrawPageSelect.checked = Boolean(visible.length && marked === visible.length);
+    withdrawPageSelect.indeterminate = marked > 0 && marked < visible.length;
+    withdrawPageSelect.disabled = !visible.length;
+  };
   const applyProductFilters = () => {
     const category = page.querySelector('#inventory-category').value; const brand = page.querySelector('#inventory-brand').value; const stockFilter = page.querySelector('#inventory-stock').value; const sort = page.querySelector('#inventory-sort').value; const query = page.querySelector('#inventory-search').value.trim().toLowerCase(); const minPrice = Number(page.querySelector('#inventory-min-price').value || 0); const maxInput = page.querySelector('#inventory-max-price').value; const maxPrice = maxInput === '' ? Infinity : Number(maxInput);
     let filtered = (canEditProducts() ? products : branchProducts).filter((product) => {
@@ -2494,7 +2548,7 @@ async function inventoryPage(page) {
       const items = stockByProduct.get(product.id) || [];
       const availableCount = totals.get(product.id) || 0;
       const hasStatus = (status) => items.some((item) => item.status === status);
-      const statusMatch = (stockFilter === 'branch' && items.length > 0) || stockFilter === 'all' || (stockFilter === 'available' && availableCount > 0) || (stockFilter === 'empty' && availableCount === 0) || (stockFilter === 'pending_qc' && hasStatus('pending_qc')) || (stockFilter === 'repair' && items.some((item) => repairStatuses.has(item.status))) || (stockFilter === 'sold' && hasStatus('sold'));
+      const statusMatch = (stockFilter === 'branch' && items.some((item) => item.status !== 'withdrawn')) || stockFilter === 'all' || (stockFilter === 'available' && availableCount > 0) || (stockFilter === 'empty' && availableCount === 0) || (stockFilter === 'pending_qc' && hasStatus('pending_qc')) || (stockFilter === 'repair' && items.some((item) => repairStatuses.has(item.status))) || (stockFilter === 'sold' && hasStatus('sold'));
       const price = Number(product.retail_price || 0);
       return (category === 'all' || product.category === category) && (brand === 'all' || normalizeBrand(product.brand) === normalizeBrand(brand)) && statusMatch && (!minPrice || price >= minPrice) && price <= maxPrice && (`${product.name} ${product.brand} ${product.model} ${product.sku}`.toLowerCase().includes(query)
           || items.some(item => [item.barcode, item.intake_batch_id, item.serial_number].some(value => value?.toLowerCase().includes(query))));
@@ -2509,7 +2563,30 @@ async function inventoryPage(page) {
     previousPage.disabled = productPage === 1;
     nextPage.disabled = productPage === pageCount;
     pageStatus.textContent = `Halaman ${productPage} / ${pageCount} · ${filtered.length} produk`;
+    refreshWithdrawSelection();
   };
+  withdrawGrid.addEventListener('change', (event) => {
+    const input = event.target.closest('[data-withdraw-product]');
+    if (!input) return;
+    if (input.checked) selectedWithdrawProducts.add(input.dataset.withdrawProduct);
+    else selectedWithdrawProducts.delete(input.dataset.withdrawProduct);
+    refreshWithdrawSelection();
+  });
+  withdrawPageSelect?.addEventListener('change', () => {
+    withdrawGrid.querySelectorAll('[data-withdraw-product]').forEach((input) => {
+      input.checked = withdrawPageSelect.checked;
+      if (input.checked) selectedWithdrawProducts.add(input.dataset.withdrawProduct);
+      else selectedWithdrawProducts.delete(input.dataset.withdrawProduct);
+    });
+    refreshWithdrawSelection();
+  });
+  withdrawButton?.addEventListener('click', () => {
+    const units = selectedWithdrawUnits();
+    if (!units.length) return toast('Tandai stok siap jual yang ingin dikeluarkan.', true);
+    if (units.length > 100) return toast('Pilih maksimal 100 unit dalam satu kali koreksi.', true);
+    const unitsWithNames = units.map((unit) => ({ ...unit, product_name: products.find((product) => product.id === unit.product_id)?.name || 'Laptop' }));
+    withdrawSelectedStockModal(unitsWithNames, branchId, state.organization.id);
+  });
   ['#inventory-search','#inventory-category','#inventory-brand','#inventory-stock','#inventory-min-price','#inventory-max-price','#inventory-sort'].forEach((selector) => {
     page.querySelector(selector).addEventListener(selector === '#inventory-search' || selector.includes('price') ? 'input' : 'change', () => {
       productPage = 1;

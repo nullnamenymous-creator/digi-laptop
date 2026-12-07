@@ -623,6 +623,12 @@ tbody tr:hover td { background: #f7faef; }
 .inventory-product-body h3 { margin: 0; font-size: .92rem; line-height: 1.35; }
 .inventory-product-price { margin-top: 4px; font-size: 1.05rem; }
 .inventory-product-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: auto; padding-top: 6px; }
+.inventory-stock-select { display: flex; align-items: flex-start; gap: 8px; padding: 8px; border: 1px solid color-mix(in srgb, var(--green-700) 28%, var(--line)); border-radius: 8px; background: color-mix(in srgb, var(--green-700) 5%, var(--panel)); color: var(--ink); font-size: .75rem; line-height: 1.4; cursor: pointer; }
+.inventory-stock-select input, .inventory-bulk-withdraw input { flex: none; width: 18px; height: 18px; min-height: 0; margin: 0; accent-color: var(--green-700); }
+.inventory-bulk-withdraw { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 10px 12px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--green-700) 4%, var(--panel)); }
+.inventory-bulk-withdraw label { display: inline-flex; align-items: center; gap: 8px; min-height: 38px; font-size: .82rem; font-weight: 650; cursor: pointer; }
+.inventory-bulk-withdraw [role="status"] { flex: 1; color: var(--muted); font-size: .78rem; }
+.inventory-withdraw-preview { display: grid; gap: 5px; max-height: 240px; overflow: auto; padding-left: 22px; font-size: .82rem; }
 .inventory-catalog-panel .inventory-product-grid { gap: 10px; padding: 12px; align-items: start; }
 .inventory-catalog-panel .inventory-product-image {
   height: clamp(88px, 11vw, 124px);
@@ -664,6 +670,9 @@ tbody tr:hover td { background: #f7faef; }
   .inventory-product-body { padding: 8px; }
   .inventory-catalog-panel .inventory-product-grid { gap: 8px; padding: 8px; }
   .inventory-catalog-panel .inventory-product-body { padding: 8px; }
+  .inventory-bulk-withdraw { align-items: stretch; }
+  .inventory-bulk-withdraw [role="status"] { flex-basis: 100%; }
+  .inventory-bulk-withdraw > .btn { width: 100%; }
 }
 
 /* Keep the account controls visible when the sidebar is taller than the viewport. */
