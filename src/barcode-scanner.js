@@ -9,7 +9,7 @@ export async function startCameraScanner(host, input, formats, onDetected, notif
   if (!host?.isConnected || !input?.isConnected) return;
   let active = true, stream, timer, observer, photoVersion = 0, cameraVersion = 0;
   host.classList.add('scanner-open');
-  host.innerHTML = `<section class="barcode-scanner"><p data-scan-status role="status">Arahkan barcode ke kamera. Pastikan seluruh garis terlihat dan label cukup terang.</p><div class="camera-wrap"><video autoplay playsinline muted></video></div><div class="actions-cell"><button type="button" class="small-btn" data-scan-flip>Ganti kamera</button><button type="button" class="small-btn" data-scan-torch hidden>Lampu</button><label class="small-btn">Scan foto<input type="file" accept="image/*" data-scan-photo hidden /></label><button type="button" class="small-btn" data-scan-stop>Tutup pemindai</button></div><div data-scan-photo-editor></div><div class="scanner-manual"><label>Kode pada label<input type="text" data-scan-manual placeholder="Contoh: DL-631A6897121E" autocomplete="off" spellcheck="false" /></label><button type="button" class="small-btn" data-scan-use-code>Gunakan kode</button></div></section>`;
+  host.innerHTML = `<section class="barcode-scanner"><div class="barcode-scanner-head"><p data-scan-status role="status">Arahkan barcode ke kamera. Pastikan seluruh garis terlihat dan label cukup terang.</p><button type="button" class="scan-close-button" data-scan-close aria-label="Tutup pemindai" title="Tutup pemindai">×</button></div><div class="camera-wrap"><video autoplay playsinline muted></video></div><div class="actions-cell"><button type="button" class="small-btn" data-scan-flip>Ganti kamera</button><button type="button" class="small-btn" data-scan-torch hidden>Lampu</button><label class="small-btn">Scan foto<input type="file" accept="image/*" data-scan-photo hidden /></label><button type="button" class="small-btn" data-scan-stop>Tutup pemindai</button></div><div data-scan-photo-editor></div><div class="scanner-manual"><label>Kode pada label<input type="text" data-scan-manual placeholder="Contoh: DL-631A6897121E" autocomplete="off" spellcheck="false" /></label><button type="button" class="small-btn" data-scan-use-code>Gunakan kode</button></div></section>`;
   const panel = host.firstElementChild, video = panel.querySelector('video'), status = panel.querySelector('[data-scan-status]');
   video.muted = true;
   const releaseCamera = () => { cameraVersion++; clearTimeout(timer); stream?.getTracks().forEach(track=>track.stop()); stream = null; video.srcObject = null; };
@@ -25,7 +25,7 @@ export async function startCameraScanner(host, input, formats, onDetected, notif
   observer = new MutationObserver(()=>{ if(!panel.isConnected || !input.isConnected)stop(); });
   observer.observe(document.body,{childList:true,subtree:true});
   window.addEventListener('pagehide',stop); document.addEventListener('visibilitychange',onHidden);
-  panel.querySelector('[data-scan-stop]').onclick = stop;
+  panel.querySelectorAll('[data-scan-stop], [data-scan-close]').forEach(button => button.addEventListener('click', stop));
   const deliver = value => {
     if(!active || !input.isConnected || !value?.trim())return;
     if ((unitOnly && !/^DL-[a-zA-Z0-9_-]+$/.test(value.trim())) || (warrantyOnly && !/^DLW-[a-zA-Z0-9_-]+$/.test(value.trim()))) {
