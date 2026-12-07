@@ -2897,3 +2897,65 @@ body:has(.modal-backdrop, dialog[open], .prayer-panel:not([hidden])) .guardian-w
   .investment-net-row { grid-template-columns: 1fr; padding: 9px 10px; }
   .investment-calculation { margin-inline: 10px; }
 }
+
+/* Mobile shortcuts and compact per-barcode details for owners and central admins. */
+.app .inventory-unit-details {
+  margin-top: 13px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 13px !important;
+  background: var(--surface);
+}
+.app .inventory-unit-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 66px;
+  padding: 12px 15px;
+  cursor: pointer;
+  list-style: none;
+}
+.app .inventory-unit-summary::-webkit-details-marker { display: none; }
+.app .inventory-unit-summary > span:first-child { display: grid; gap: 4px; min-width: 0; }
+.app .inventory-unit-summary strong { color: #234b36; font-size: 12px; }
+.app .inventory-unit-summary small { color: var(--muted); font-size: 11px; line-height: 1.4; }
+.app .inventory-unit-count { flex: none; color: #315943; font-size: 11px; font-weight: 700; }
+.app .inventory-unit-details[open] > .inventory-unit-summary { border-bottom: 1px solid var(--line); }
+.app .inventory-unit-details > .stock-unit-panel { margin: 0 !important; border: 0 !important; }
+
+@media (max-width: 740px) {
+  .app[data-role="owner"] .mobile-menu,
+  .app[data-role="central_admin"]:has(.staff-bottom-nav #staff-more) .mobile-menu { display: none; }
+
+  .app[data-role="central_admin"] #modal-root .modal-backdrop,
+  .app[data-role="owner"] #modal-root .modal-backdrop {
+    align-items: end;
+    justify-items: center;
+    padding: max(8px, env(safe-area-inset-top)) 0 0;
+  }
+  .app[data-role="central_admin"] #modal-root .modal,
+  .app[data-role="owner"] #modal-root .modal {
+    width: min(100%, 680px);
+    max-width: 680px;
+    max-height: min(84dvh, 720px);
+    margin: 0;
+    padding: 16px 14px 14px;
+    border-radius: 20px 20px 0 0 !important;
+  }
+  .app[data-role="central_admin"] #modal-root .modal-head,
+  .app[data-role="owner"] #modal-root .modal-head {
+    top: -16px;
+    margin: -16px -14px 12px;
+    padding: 12px 14px;
+    border-radius: 18px 18px 0 0 !important;
+  }
+  .app[data-role="central_admin"] #modal-root .modal-actions,
+  .app[data-role="owner"] #modal-root .modal-actions {
+    bottom: -14px;
+    margin: 14px -14px -14px;
+    padding: 10px 14px max(10px, env(safe-area-inset-bottom));
+  }
+  .app .inventory-unit-summary { min-height: 62px; padding: 11px 12px; }
+  .app .inventory-unit-summary small { max-width: 34ch; }
+}

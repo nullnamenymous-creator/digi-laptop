@@ -249,6 +249,7 @@ function showShell() {
     : permittedPages.map(navButton).join('');
   const mobilePages = {
     central_admin: atCentral() ? [['dashboard', 'Beranda'], ['receiving', 'Terima'], ['qc_workflow', 'Proses'], ['inventory', 'Stok']] : [['dashboard', 'Beranda'], ['inventory', 'Stok'], ['transfers', 'Mutasi'], ['reports', 'Laporan']],
+    owner: [['dashboard', 'Beranda'], ['inventory', 'Stok'], ['reports', 'Laporan'], ['finance', 'Keuangan']],
     operator: [['dashboard', 'Beranda'], ['cashier', 'Kasir'], ['inventory', 'Stok'], ['service', 'Servis'], ['contacts', 'Pelanggan']],
     technician: canStockQc() ? [['qc_parts', 'Sparepart'], ['qc_repair', 'Repair'], ['quality', 'Progres QC']] : [['service', 'Servis']],
   }[state.profile.role] || [];
@@ -2378,6 +2379,20 @@ async function inventoryPage(page) {
       <div class="table-wrap"><table><thead><tr><th>TANGGAL / KODE</th><th>PRODUK</th><th>JUMLAH</th><th>MODAL / UNIT</th><th>CATATAN</th><th></th></tr></thead><tbody>${openingBatches.map((batch) => `<tr data-opening-row="${batch.id}"><td class="product-name">${new Date(batch.created_at).toLocaleString('id-ID')}<div class="field-hint">${esc(batch.id.slice(0,8).toUpperCase())}</div></td><td>${esc(batch.products?.name || 'Produk')}<div class="field-hint">${esc(batch.products?.sku || '')}</div></td><td>${Number(batch.unit_count)} unit</td><td>${money(batch.unit_cost)}</td><td>${esc(batch.notes || '—')}</td><td><button class="small-btn" data-print-opening="${batch.id}">Cetak barcode</button> ${batch.products?.category === 'Laptop' ? `<button type="button" class="small-btn" data-opening-pamphlet="${batch.id}">Pamflet</button>` : ''} ${canManageOpeningStock() ? `<button class="small-btn" data-correct-opening="${batch.id}">Koreksi stok awal</button>` : ''} ${canManage() ? `<button class="small-btn" data-cancel-opening="${batch.id}">Batalkan stok awal</button>` : ''}</td></tr>`).join('')}<tr data-opening-empty hidden><td colspan="6"><div class="empty">Tidak ada batch yang cocok.</div></td></tr></tbody></table></div>
       <div class="panel-head"><span data-opening-count role="status"></span><button type="button" class="btn" data-opening-more hidden>Tampilkan lagi</button></div></section>` : ''}
     <section class="panel table-panel" style="margin-top:13px"><div class="panel-head"><div><div class="panel-title">QR garansi unit terjual</div><div class="panel-sub">QR dibuat setelah laptop bergaransi terjual; cetak dari kolom aksi unit atau halaman Garansi.</div></div><button class="small-btn" id="open-warranty-qr">Buka halaman Garansi →</button></div></section>`;
+  if (canManage() || isCentralAdmin()) {
+    const unitPanel = page.querySelector('.stock-unit-panel');
+    if (unitPanel) {
+      const unitDetails = document.createElement('details');
+      unitDetails.className = 'inventory-unit-details';
+      unitDetails.id = 'inventory-unit-details';
+      const summary = document.createElement('summary');
+      summary.className = 'inventory-unit-summary';
+      summary.innerHTML = '<span><strong>Rincian laptop per barcode</strong><small>Satu baris untuk satu laptop. Buka untuk cetak label atau koreksi unit.</small></span><span class="inventory-unit-count">Per unit</span>';
+      unitDetails.append(summary, unitPanel);
+      unitPanel.before(unitDetails);
+      if (window.matchMedia('(min-width: 741px)').matches) unitDetails.open = true;
+    }
+  }
   const unitSearch = page.querySelector('#unit-search');
   if (canManage()) {
     const archive = document.createElement('button');
@@ -2502,6 +2517,8 @@ async function inventoryPage(page) {
     unitSearch.value = '';
     unitStatus.value = button.dataset.unitFilter;
     resetUnitPage();
+    const unitDetails = page.querySelector('#inventory-unit-details');
+    if (unitDetails) unitDetails.open = true;
     unitStatus.focus({ preventScroll: true });
     page.querySelector('.stock-unit-panel').scrollIntoView({ block: 'start' });
   }));
