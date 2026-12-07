@@ -28,6 +28,7 @@ const resolveManagedBranch = (organizationId, branches, current = '') => {
   return valid(current) ? current : valid(saved) ? saved : branches.find((branch) => branch.is_central)?.id || branches[0]?.id || '';
 };
 const canManage = () => state.profile?.role === 'owner';
+const isManualExpenseHiddenFromRole = (row) => !canManage() && row?.direction === 'expense' && row?.source_type === 'manual';
 const centralBranch = () => state.branches.find((branch) => branch.is_central);
 const atCentral = () => centralBranch()?.id === state.branchId;
 const isCentralAdmin = () => state.profile?.role === 'central_admin';
@@ -926,7 +927,7 @@ async function centralDashboardPage(page, days = 14) {
     .in('branch_id', branchIds).gte('created_at', start.toISOString()).lt('created_at', tomorrow.toISOString())
     .order('created_at').abortSignal(abort)) : Promise.resolve([]);
   const cashPromise = branchIds.length ? fetchAllRows(supabase.from('cash_transactions')
-    .select('branch_id,direction,amount,created_at').in('branch_id', branchIds)
+    .select('branch_id,direction,amount,source_type,created_at').in('branch_id', branchIds)
     .gte('created_at', monthStart.toISOString()).lt('created_at', tomorrow.toISOString()).abortSignal(abort)) : Promise.resolve([]);
   const stockPromise = branchIds.length ? fetchAllRows(supabase.from('stock_items')
     .select('branch_id,status,quantity,qc_stage,products!inner(category)').in('branch_id', branchIds)
@@ -957,8 +958,9 @@ async function centralDashboardPage(page, days = 14) {
       if (branch) { branch.total += total; branch.count += 1; }
     }
   }
-  const cashIn = cash.filter(row => row.direction === 'income').reduce((sum, row) => sum + Number(row.amount || 0), 0);
-  const cashOut = cash.filter(row => row.direction === 'expense').reduce((sum, row) => sum + Number(row.amount || 0), 0);
+  const visibleCash = cash.filter(row => !isManualExpenseHiddenFromRole(row));
+  const cashIn = visibleCash.filter(row => row.direction === 'income').reduce((sum, row) => sum + Number(row.amount || 0), 0);
+  const cashOut = visibleCash.filter(row => row.direction === 'expense').reduce((sum, row) => sum + Number(row.amount || 0), 0);
   const qty = rows => rows.reduce((sum, row) => sum + Number(row.quantity || 0), 0);
   const centralStock = stock.filter(row => row.branch_id === centralId);
   const firstCheck = qty(centralStock.filter(row => row.status === 'pending_qc' && row.qc_stage !== 'final'));
@@ -985,7 +987,7 @@ async function centralDashboardPage(page, days = 14) {
     <div class="owner-kpi-grid"><article class="owner-kpi owner-kpi-primary"><span>Omzet semua cabang hari ini</span><b>${money(salesToday)}</b><small>${transactionsToday} transaksi · sesuai nilai nota</small><i aria-hidden="true">↗</i></article><article class="owner-kpi"><span>Unit laptop masuk hari ini</span><b>${intake.reduce((sum, row) => sum + Number(row.unit_count || 0), 0).toLocaleString('id-ID')} <small>unit</small></b><small>Penerimaan di Cabang Pusat</small><i aria-hidden="true">↓</i></article><article class="owner-kpi"><span>Arus kas bersih bulan ini</span><b>${money(cashIn - cashOut)}</b><small>Masuk ${money(cashIn)} · keluar ${money(cashOut)} · termasuk belanja stok & refund</small><i aria-hidden="true">Rp</i></article><article class="owner-kpi"><span>Stok laptop siap jual</span><b>${readyTotal.toLocaleString('id-ID')} <small>unit</small></b><small>Seluruh cabang aktif</small><i aria-hidden="true">▤</i></article></div>
     <section class="owner-dashboard-grid owner-dashboard-primary-grid"><article class="owner-chart-panel owner-sales-trend"><div class="owner-panel-heading"><div><span class="owner-panel-eyebrow">PENJUALAN SEMUA CABANG</span><h2>Tren omzet</h2><p>Nilai nota penjualan; laba retur dicatat pada laporan retur.</p></div><div class="owner-range-tabs" role="group" aria-label="Periode grafik penjualan">${[14,30,90].map(value => `<button type="button" data-central-range="${value}" aria-pressed="${selectedDays === value}">${value} hari</button>`).join('')}</div></div><div class="owner-chart-total"><b>${money(periodTotal)}</b><span>${dailySales.reduce((sum, row) => sum + row.count, 0)} transaksi</span></div>${ownerSalesTrendSvg(selectedDays, dailySales)}</article><article class="owner-chart-panel central-admin-branch-sales"><div class="owner-panel-heading"><div><span class="owner-panel-eyebrow">PERBANDINGAN CABANG</span><h2>Penjualan hari ini</h2><p>Cabang dengan omzet tertinggi hari ini.</p></div><button type="button" class="link-button" data-central-reports>Laporan →</button></div><div class="central-sales-branch-list">${branchSalesMarkup || '<div class="empty">Belum ada transaksi hari ini.</div>'}</div></article></section>
     <section class="owner-dashboard-grid owner-dashboard-secondary-grid"><article class="owner-chart-panel central-process-panel"><div class="owner-panel-heading"><div><span class="owner-panel-eyebrow">ANTREAN CABANG PUSAT</span><h2>Proses laptop</h2><p>Jumlah unit per tahap, tidak termasuk sparepart.</p></div><button type="button" class="link-button" data-central-process>Kelola unit →</button></div><div class="central-process-list">${processMarkup}</div></article>${branchStockSection}</section>
-    <div class="owner-dashboard-note">Arus kas bersih = seluruh kas masuk − seluruh kas keluar pada bulan ini. Kas keluar termasuk pembelian stok dan refund, jadi bukan keuntungan bersih. Omzet cocok dengan nilai nota; dampak laba retur terlihat pada bulan pengembalian di Laporan Return.</div>
+    <div class="owner-dashboard-note">Ringkasan kas Admin Pusat mencakup penjualan, pembayaran stok, dan refund yang tercatat. Gaji, bonus, dan pengeluaran manual dikelola Pemilik serta diringkas untuk Investor.</div>
     <div class="central-dashboard-actions"><button type="button" class="btn primary" data-central-transfer>Kirim mutasi ke cabang</button><button type="button" class="btn" data-central-return>Lihat laporan return</button></div>
   </section>`;
   const allReadyStock = stock.filter(row => row.status === 'available' && Number(row.quantity || 0) > 0);
@@ -4903,7 +4905,7 @@ async function reportsPage(page) {
   const referralSales = sales.map(sale => ({ ...sale, report_total:Number(sale.total) + (returnAdjustments.get(sale.id) || 0) }));
   const otherIncomeCategory = 'Pemasukan lain';
   const excludedPurchasePayments = new Set(['Pembayaran pembelian','Pembayaran hutang supplier','Pembelian laptop tunai','Pembelian sparepart internal']);
-  const cashRows = cash.map((entry) => {
+  const cashRows = cash.filter(entry => !isManualExpenseHiddenFromRole(entry)).map((entry) => {
     const purchasePayment = entry.direction === 'expense' && (excludedPurchasePayments.has(entry.category) || ['stock_repair_external_part','stock_repair','stock_repair_labor'].includes(entry.source_type));
     const otherIncome = entry.direction === 'income' && entry.category === otherIncomeCategory;
     const commissionPayment = entry.source_type === 'sale_commission';
@@ -5552,9 +5554,13 @@ async function contactsPage(page, type) {
 }
 
 function cashEntryModal(direction) {
+  if (direction === 'expense' && !canManage()) {
+    toast('Hanya role Pemilik yang dapat mencatat pengeluaran.', true);
+    return;
+  }
   const income = direction === 'income';
   const categories = income ? ['Pemasukan lain'] : ['Operasional toko','Transportasi','Utilitas','Gaji','Bonus penjualan','Perbaikan','Lainnya'];
-  openModal(income ? 'Catat pemasukan lain' : 'Catat pengeluaran', income ? 'Pemasukan penjualan dan pembayaran piutang tercatat otomatis.' : 'Pengeluaran ini akan masuk ke laporan cabang dan total semua cabang.', `<div class="form-grid">${branchField()}<div class="field"><label>Kategori</label><select name="category">${categories.map((item) => `<option>${item}</option>`).join('')}</select></div><div class="field"><label>Nominal</label><input name="amount" type="number" min="1" required /></div><div class="field full"><label>Keterangan</label><input name="description" required placeholder="Contoh: listrik bulan ini" /></div></div>`, async (form) => { const { error } = await supabase.rpc('add_manual_cash_transaction', { _branch_id: form.get('branch_id'), _direction: direction, _category: form.get('category'), _amount: Number(form.get('amount')), _description: String(form.get('description')).trim() }); if (error) throw error; toast(income ? 'Pemasukan tercatat.' : 'Pengeluaran tercatat.'); await showPage('finance'); }, 'Simpan transaksi');
+  openModal(income ? 'Catat pemasukan lain' : 'Catat pengeluaran', income ? 'Pemasukan penjualan dan pembayaran piutang tercatat otomatis.' : 'Input hanya untuk Pemilik. Catatan masuk ke laporan Pemilik dan ringkasan Investor.', `<div class="form-grid">${branchField()}<div class="field"><label>Kategori</label><select name="category">${categories.map((item) => `<option>${item}</option>`).join('')}</select></div><div class="field"><label>Nominal</label><input name="amount" type="number" min="1" required /></div><div class="field full"><label>Keterangan</label><input name="description" required placeholder="Contoh: listrik bulan ini" /></div></div>`, async (form) => { if (direction === 'expense' && !canManage()) throw new Error('Hanya role Pemilik yang dapat mencatat pengeluaran.'); const { error } = await supabase.rpc('add_manual_cash_transaction', { _branch_id: form.get('branch_id'), _direction: direction, _category: form.get('category'), _amount: Number(form.get('amount')), _description: String(form.get('description')).trim() }); if (error) throw error; toast(income ? 'Pemasukan tercatat.' : 'Pengeluaran tercatat.'); await showPage('finance'); }, 'Simpan transaksi');
 }
 
 function partyPaymentModal(sourceType, entry, remaining, returnPage = 'finance') {
@@ -5564,7 +5570,7 @@ function partyPaymentModal(sourceType, entry, remaining, returnPage = 'finance')
 }
 
 async function financePage(page) {
-  if (state.profile.role === 'technician') throw new Error('Keuangan hanya tersedia untuk pemilik dan operator.');
+  if (!canManage()) throw new Error('Keuangan hanya tersedia untuk role Pemilik.');
   const filter = canManage() ? state.financeBranch : state.profile.branch_id;
   const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0,0,0,0);
   const monthIso = monthStart.toISOString();
