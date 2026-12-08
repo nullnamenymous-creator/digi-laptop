@@ -1428,6 +1428,16 @@ body { font-size: 14px; line-height: 1.5; }
 .product-gallery-edit-item label { display: flex; align-items: center; gap: 5px; }
 .product-gallery-edit-item input[type="checkbox"] { width: 15px; height: 15px; min-height: 0; margin: 0; accent-color: var(--green-700); }
 .product-gallery-fields input[type="file"] { max-width: 100%; }
+.laptop-workflow-guide { display: grid; gap: 12px; }
+.laptop-workflow-reminder { margin: 0; line-height: 1.55; }
+.laptop-workflow-steps { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; counter-reset: laptop-step; }
+.laptop-workflow-steps li { display: grid; grid-template-columns: 30px minmax(0,1fr); gap: 10px; align-items: start; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: #f1f7f2; }
+.laptop-workflow-steps li > span { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--green-700); color: #fff; font-weight: 700; }
+.laptop-workflow-steps li b { display: block; margin-bottom: 2px; }
+.laptop-workflow-steps li small { display: block; color: var(--muted); line-height: 1.5; }
+.laptop-workflow-product-note { padding: 10px; border-left: 3px solid var(--gold); background: #faf6e9; line-height: 1.55; }
+.laptop-workflow-guide-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+@media (max-width: 560px) { .laptop-workflow-guide-actions { display: grid; grid-template-columns: 1fr; } .laptop-workflow-guide-actions .btn { width: 100%; } }
 .pamphlet-preview { width: 100%; height: auto; margin-top: 10px; }
 .pamphlet-preview[hidden],.opening-product-photo[hidden] { display: none; }
 .product-unit-history { max-height: 210px; overflow: auto; margin: 8px 0; }

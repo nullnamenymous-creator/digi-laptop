@@ -1734,6 +1734,27 @@ async function openIntakeBatchUnits(batch, trigger) {
   finally { trigger.disabled = false; }
 }
 
+function laptopWorkflowGuide() {
+  const host = openModal('Panduan alur laptop', 'Pilih jalur yang sesuai supaya unit tidak salah masuk ke katalog atau stok.', `<div class="laptop-workflow-guide">
+    <div class="notice laptop-workflow-reminder"><b>Laptop baru datang atau borongan?</b><br />Jangan pilih Tambah Produk dulu. Catat unitnya dan periksa setiap barcode sebelum masuk stok.</div>
+    <ol class="laptop-workflow-steps">
+      <li><span>1</span><div><b>Input laptop baru masuk</b><small>Buka Penerimaan &amp; barcode → Input Laptop Baru Masuk. Isi supplier dan jumlah; aplikasi membuat satu barcode untuk setiap laptop.</small></div></li>
+      <li><span>2</span><div><b>Periksa satu per satu</b><small>Buka Proses laptop → Cek unit masuk. Scan barcode, pilih atau catat model, isi modal beli, lalu tulis kondisi unit.</small></div></li>
+      <li><span>3</span><div><b>Tentukan hasilnya</b><small>Normal: lolos ke stok siap jual/mutasi. Bermasalah: masuk Perbaikan unit, catat part/tindakan dan biaya, perbaiki lalu uji fungsi. Rusak berat: pindahkan ke Gudang Scrap.</small></div></li>
+    </ol>
+    <div class="laptop-workflow-product-note"><b>Kapan pakai Tambah Produk?</b><br />Untuk mendaftarkan data model/katalog yang normal dan siap dijual. Tombol ini tidak membuat unit, barcode, atau menambah jumlah stok.</div>
+    <div class="laptop-workflow-guide-actions"><button type="button" class="btn" data-guide-intake>Unit baru / borongan</button><button type="button" class="btn primary" data-guide-product>Daftarkan produk normal</button></div>
+  </div>`, null);
+  host.querySelector('[data-guide-intake]')?.addEventListener('click', () => {
+    host.innerHTML = '';
+    showPage('receiving');
+  });
+  host.querySelector('[data-guide-product]')?.addEventListener('click', () => {
+    host.innerHTML = '';
+    productModal();
+  });
+}
+
 async function receivingPage(page) {
   if (!canIntake()) throw new Error('Halaman ini hanya untuk pemilik dan operator penerimaan.');
   const [products, batches, queue, suppliers] = await Promise.all([
@@ -1746,11 +1767,12 @@ async function receivingPage(page) {
   const pending = queue.filter((item) => !item.test_archived_at && !item.test_archive_id);
   const activeBatches = (batches.data || []).filter((batch) => activeIntakeBatchQuantity(batch) > 0);
   const batchRows = activeBatches.map((batch) => { const isBulkLaptop = batch.products?.sku === 'DL-BORONGAN-UNASSIGNED'; return `<tr><td class="product-name">${esc(batch.id.slice(0, 8).toUpperCase())}<div class="field-hint">${new Date(batch.created_at).toLocaleString('id-ID')}</div></td><td>${esc(batch.suppliers?.name || batch.supplier || '—')} ${batch.suppliers?.initials ? `<span class="pill blue">${esc(batch.suppliers.initials)}</span>` : ''}</td><td>${activeIntakeBatchQuantity(batch)} unit</td><td><b>${money(batch.total_amount)}</b><div class="field-hint">Modal unit hasil QC</div></td><td>${intakeBatchStatusSummary(batch)}<div class="intake-batch-status-actions"><button type="button" class="small-btn" data-intake-units="${batch.id}">Detail barcode & status</button></div></td><td><button class="small-btn" data-print-batch="${batch.id}">Cetak barcode</button>${canManage() ? `${isBulkLaptop ? '' : ` <button class="small-btn" data-edit-intake="${batch.id}">Edit</button>`} <button class="small-btn" data-delete-intake="${batch.id}">Hapus</button>${isBulkLaptop ? '' : ` <button type="button" class="small-btn" data-cancel-wrong-intake="${batch.id}">Batalkan salah input</button>`}` : ''}</td></tr>`; }).join('');
-  page.innerHTML = `${header('Penerimaan & barcode', 'Input laptop baru dari supplier. Barcode dibuat per unit; model, kondisi, dan modal dicatat saat pemeriksaan Admin Pusat.', `<button class="btn primary" id="new-intake">＋ Input Laptop Baru Masuk</button>`)}
+  page.innerHTML = `${header('Penerimaan & barcode', 'Input laptop baru dari supplier. Barcode dibuat per unit; model, kondisi, dan modal dicatat saat pemeriksaan Admin Pusat.', `<button class="btn" id="open-laptop-guide">Panduan alur laptop</button><button class="btn primary" id="new-intake">＋ Input Laptop Baru Masuk</button>`)}
     <div class="cards"><article class="card"><div class="card-label">Unit menunggu pemeriksaan Admin Pusat<span class="card-icon">▤</span></div><div class="card-value">${pending.length}</div><div class="card-sub">Cabang ${esc(branchName(state.branchId))}</div></article><article class="card"><div class="card-label">Penerimaan aktif terbaru<span class="card-icon">▦</span></div><div class="card-value">${activeBatches.length}</div><div class="card-sub">Maksimal 20 penerimaan aktif terakhir</div></article><article class="card"><div class="card-label">Alur berikutnya<span class="card-icon">→</span></div><div class="card-value" style="font-size:18px">Cek per barcode</div><div class="card-sub">Unit bermasalah ditangani di Perbaikan unit Admin Pusat</div></article></div>
     <section class="panel table-panel" data-intake-history><div class="panel-head"><div><div class="panel-title">Riwayat penerimaan laptop</div><div class="panel-sub">Unit uji coba, diarsipkan, atau dikeluarkan disembunyikan dari daftar ini. Satu penerimaan dapat berisi berbagai model.</div></div></div><div class="table-wrap"><table><thead><tr><th>KODE / WAKTU</th><th>SUPPLIER</th><th>JUMLAH</th><th>TOTAL BELANJA</th><th>STATUS UNIT</th><th>AKSI</th></tr></thead><tbody>${batchRows || '<tr><td colspan="6"><div class="empty"><b>Tidak ada penerimaan aktif</b>Unit uji coba, diarsipkan, atau dikeluarkan tidak ditampilkan di daftar utama.</div></td></tr>'}</tbody></table></div></section>
     <section class="panel table-panel" style="margin-top:14px"><div class="panel-head"><div><div class="panel-title">Unit menunggu pemeriksaan</div><div class="panel-sub">Cetak ulang label satuan jika ada yang rusak atau hilang.</div></div><input class="search" id="intake-search" placeholder="Cari kode unit / barcode atau produk" /></div><div class="table-wrap"><table><thead><tr><th>BARCODE</th><th>PRODUK</th><th>BATCH</th><th>DITERIMA</th><th>AKSI</th></tr></thead><tbody id="intake-rows">${pending.map((item) => `<tr><td class="product-name">${esc(item.barcode)}</td><td>${esc(item.products?.name || 'Produk')}</td><td>${esc(item.intake_batch_id?.slice(0,8).toUpperCase() || '—')}</td><td>${new Date(item.created_at).toLocaleString('id-ID')}</td><td><button class="small-btn" data-print-one="${item.id}">Cetak label</button>${canManage() ? ` <button type="button" class="small-btn" data-edit-intake-unit="${item.id}">Edit</button> <button type="button" class="small-btn" data-delete-intake-unit="${item.id}">Hapus</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5"><div class="empty">Tidak ada unit yang menunggu QC.</div></td></tr>'}</tbody></table></div></section>`;
   page.querySelector('#new-intake').textContent = 'Input Laptop Baru Masuk';
+  page.querySelector('#open-laptop-guide')?.addEventListener('click', laptopWorkflowGuide);
   page.querySelector('#new-intake').insertAdjacentHTML('afterend',`${canAdminQc() ? '<button class="btn" id="open-bulk-qc">Terima Laptop Borongan</button> ' : ''}<button class="btn" id="new-parts-intake">Terima sparepart</button>`);
   if (page.querySelector('#open-bulk-qc')) page.querySelector('#open-bulk-qc').textContent = 'Periksa laptop masuk';
   page.querySelector('#open-bulk-qc')?.addEventListener('click', () => showPage('qc_new'));
@@ -2552,7 +2574,7 @@ async function inventoryPage(page) {
     partsButton.addEventListener('click', () => showPage('parts_stock')); page.querySelector('.head-actions').append(partsButton);
   }
 
-  page.querySelector('#add-product')?.addEventListener('click', () => productModal());
+  page.querySelector('#add-product')?.addEventListener('click', laptopWorkflowGuide);
   page.querySelector('#download-product-catalog')?.addEventListener('click', () => openInventoryCatalogPicker({ page, products, totals, branchId }));
   page.querySelector('#branch-public-catalog-links')?.addEventListener('click', openBranchCatalogLinks);
 
