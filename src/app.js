@@ -42,7 +42,7 @@ const canEditProducts = () => canManage() || isCentralAdmin();
 const readyStockLabel = () => atCentral() ? 'Siap didistribusikan' : 'Siap jual';
 const rolePages = () => {
   const role = state.profile?.role;
-  if (role === 'central_admin') return ['dashboard', 'orders', 'inventory', 'transfers', 'reports', 'return_reports', ...(atCentral() ? ['receiving', 'qc_workflow', 'parts_stock', 'scrap_warehouse'] : [])];
+  if (role === 'central_admin') return ['dashboard', 'orders', 'inventory', 'transfers', 'service', 'reports', 'return_reports', ...(atCentral() ? ['receiving', 'qc_workflow', 'parts_stock', 'scrap_warehouse'] : [])];
   if (role === 'investor') return ['inventory','reports'];
   if (role === 'technician') return ['service'];
   if (role === 'owner') return ['dashboard','orders','inventory','transfers','service','warranty','contacts','finance','reports','return_reports','branches', ...(atCentral() ? ['receiving','qc_workflow','parts_stock','scrap_warehouse'] : [])];
@@ -4339,27 +4339,21 @@ async function servicePage(page) {
   const branchId = state.branchId;
   let query = supabase.from('service_tickets').select('*,customers(id,name,phone)').eq('branch_id', state.branchId).order('created_at', { ascending: false }).limit(100);
   if (isTechnician) query = query.not('status', 'in', '(ready,handed_over,cancelled)').or(`assigned_technician_id.is.null,assigned_technician_id.eq.${state.user.id}`);
-  const [result, teamResult] = await Promise.all([
-    query,
-    supabase.from('profiles').select('id,full_name').eq('organization_id', state.organization.id).eq('branch_id', state.branchId).eq('role', 'technician'),
-  ]);
+  const result = await query;
   if (result.error) throw result.error;
-  if (teamResult.error) throw teamResult.error;
   if (state.page !== 'service' || state.branchId !== branchId) return;
   const tickets = result.data || [];
   if (!isTechnician) tickets.sort((a, b) => Number(b.status === 'ready') - Number(a.status === 'ready'));
-  const technicians = new Map((teamResult.data || []).map((person) => [person.id, person.full_name]));
   const headerActions = !isTechnician ? '<button class="btn primary" id="new-service">＋ Terima laptop</button>' : '';
   const summaryStatuses = isTechnician ? ['received', 'diagnosing', 'repairing', 'waiting_parts'] : ['received', 'repairing', 'ready', 'handed_over'];
   const summary = `<div class="cards service-summary">${summaryStatuses.map(status => `<article class="card" data-service-status="${status}"><div class="card-label">${statusText[status]}</div><div class="card-value">${tickets.filter(ticket => ticket.status === status).length}</div></article>`).join('')}</div>`;
-  page.innerHTML = `${header(isTechnician ? 'Servis pelanggan' : 'Servis laptop', isTechnician ? `Antrean pelanggan untuk ${branchName(state.branchId)}. Catatan dan progres tersinkron ke operator.` : `Terima laptop pelanggan, pantau progres teknisi, lalu lakukan serah terima di ${branchName(state.branchId)}.`, headerActions)}${!isTechnician && !technicians.size ? `<div class="notice">Belum ada akun teknisi di ${esc(branchName(state.branchId))}. Tiket bisa dicatat, tetapi perlu teknisi cabang agar dapat dikerjakan. Tambahkan akun teknisi dari Pengaturan Aplikasi.</div>` : ''}${summary}<section class="panel table-panel service-table"><div class="panel-head"><div><div class="panel-title">${isTechnician ? 'Antrean teknisi' : 'Tiket servis'}</div><div class="panel-sub">${tickets.length} tiket · ${branchName(state.branchId)}${isTechnician ? ' · ditugaskan ke lo atau belum ditugaskan' : ''}</div></div><div class="service-filters"><input class="search" id="service-search" aria-label="Cari tiket servis" placeholder="Cari tiket, nama, nomor seri" /><select class="branch-select" id="service-status" aria-label="Filter status servis"><option value="">Semua status</option>${Object.entries(statusText).filter(([status]) => !isTechnician || !['ready', 'handed_over', 'cancelled'].includes(status)).map(([status,label]) => `<option value="${status}">${esc(label)}</option>`).join('')}</select></div></div><div class="table-wrap"><table><thead><tr><th>NO. TIKET</th><th>PELANGGAN / UNIT</th><th>KELUHAN / CATATAN TEKNISI</th><th>STATUS</th><th>BIAYA / TERBAYAR</th><th>AKSI</th></tr></thead><tbody id="service-rows">${tickets.map((ticket) => {
-    const techName = ticket.assigned_technician_id ? technicians.get(ticket.assigned_technician_id) || ticket.technician_name : 'Belum ditugaskan';
+  page.innerHTML = `${header(isTechnician ? 'Servis pelanggan' : 'Servis pelanggan', isTechnician ? `Antrean tiket lama untuk ${branchName(state.branchId)}.` : `Terima, periksa, catat biaya, dan serahkan laptop servis pelanggan di ${branchName(state.branchId)}. Admin Pusat dan Kasir cabang bisa mengelola alurnya.`, headerActions)}${summary}<section class="panel table-panel service-table"><div class="panel-head"><div><div class="panel-title">${isTechnician ? 'Antrean teknisi' : 'Tiket servis'}</div><div class="panel-sub">${tickets.length} tiket · ${branchName(state.branchId)}${isTechnician ? ' · tiket lama yang pernah ditugaskan' : ''}</div></div><div class="service-filters"><input class="search" id="service-search" aria-label="Cari tiket servis" placeholder="Cari tiket, nama, nomor seri" /><select class="branch-select" id="service-status" aria-label="Filter status servis"><option value="">Semua status</option>${Object.entries(statusText).filter(([status]) => !isTechnician || !['ready', 'handed_over', 'cancelled'].includes(status)).map(([status,label]) => `<option value="${status}">${esc(label)}</option>`).join('')}</select></div></div><div class="table-wrap"><table><thead><tr><th>NO. TIKET</th><th>PELANGGAN / UNIT</th><th>KELUHAN / CATATAN</th><th>STATUS</th><th>BIAYA / TERBAYAR</th><th>AKSI</th></tr></thead><tbody id="service-rows">${tickets.map((ticket) => {
+    const techName = ticket.technician_name || 'Admin/Kasir toko';
     const photoButtons = `${ticket.intake_photo_path ? `<button class="small-btn" data-photo="${esc(ticket.intake_photo_path)}">Foto awal</button>` : ''}${ticket.handover_photo_path ? `<button class="small-btn" data-photo="${esc(ticket.handover_photo_path)}">Foto serah terima</button>` : ''}`;
-    const whatsapp = serviceCustomerWhatsApp(ticket);
     const actions = isTechnician
       ? `${!['handed_over','cancelled'].includes(ticket.status) ? `<button class="small-btn" data-work-ticket="${ticket.id}">Perbarui progres</button>` : ''}${ticket.status === 'repairing' ? `<button class="small-btn" data-parts="${ticket.id}">＋ Sparepart</button>` : ''}${photoButtons}`
-      : `<button class="small-btn" data-service-receipt="${ticket.id}">Bukti penerimaan</button> ${ticket.status === 'handed_over' ? `<button class="small-btn" data-service-receipt="${ticket.id}" data-receipt-kind="handover">Bukti penyerahan</button>` : ''} ${ticket.status === 'ready' ? `<button class="small-btn" data-handover="${ticket.id}">Serah terima</button>` : ''}${whatsapp && ['received', 'ready'].includes(ticket.status) ? `<button type="button" class="small-btn service-wa-button" data-service-receipt="${ticket.id}">Kirim PDF via WhatsApp</button>` : ''}${!['handed_over','cancelled','ready'].includes(ticket.status) ? `<button class="small-btn" data-cancel-ticket="${ticket.id}">Batalkan</button>` : ''}${photoButtons}`;
-    return `<tr data-service-status="${esc(ticket.status)}"><td class="product-name">${esc(ticket.ticket_number)}<div class="field-hint">${new Date(ticket.created_at).toLocaleDateString('id-ID')}</div></td><td>${esc(ticket.customer_name)}<div class="field-hint">${esc(ticket.device_name)} · ${esc(ticket.serial_number || 'tanpa serial')}<br/>Teknisi: ${esc(techName)}</div></td><td>${esc(ticket.complaint)}${ticket.technician_note ? `<div class="field-hint"><b>Catatan teknisi:</b> ${esc(ticket.technician_note)}</div>` : ''}</td><td><span class="pill ${ticket.status === 'ready' ? 'blue' : ticket.status === 'handed_over' ? '' : 'warn'}">${esc(statusText[ticket.status] || ticket.status)}</span></td><td>${money(ticket.final_cost || ticket.estimated_cost)}<div class="field-hint">Dibayar ${money(ticket.paid_amount || 0)}</div></td><td><div class="actions-cell">${actions}</div></td></tr>`;
+      : `<button class="small-btn" data-service-receipt="${ticket.id}">Nota laptop masuk</button>${!['handed_over','cancelled'].includes(ticket.status) ? `<button class="small-btn" data-work-ticket="${ticket.id}">Periksa / update</button>` : ''}${ticket.status === 'repairing' ? `<button class="small-btn" data-parts="${ticket.id}">＋ Sparepart</button>` : ''}${ticket.status === 'handed_over' ? `<button class="small-btn" data-service-receipt="${ticket.id}" data-receipt-kind="handover">Nota selesai</button>` : ''}${ticket.status === 'ready' ? `<button class="small-btn" data-handover="${ticket.id}">Serah terima & bayar</button>` : ''}${!['handed_over','cancelled','ready'].includes(ticket.status) ? `<button class="small-btn" data-cancel-ticket="${ticket.id}">Batalkan</button>` : ''}${photoButtons}`;
+    return `<tr data-service-status="${esc(ticket.status)}"><td class="product-name">${esc(ticket.ticket_number)}<div class="field-hint">${new Date(ticket.created_at).toLocaleDateString('id-ID')}</div></td><td>${esc(ticket.customer_name)}<div class="field-hint">${esc(ticket.device_name)} · ${esc(ticket.serial_number || 'tanpa serial')}<br/>Petugas: ${esc(techName)}</div></td><td>${esc(ticket.complaint)}${ticket.technician_note ? `<div class="field-hint"><b>Catatan servis:</b> ${esc(ticket.technician_note)}</div>` : ''}</td><td><span class="pill ${ticket.status === 'ready' ? 'blue' : ticket.status === 'handed_over' ? '' : 'warn'}">${esc(statusText[ticket.status] || ticket.status)}</span></td><td>${money(ticket.final_cost || ticket.estimated_cost)}<div class="field-hint">Dibayar ${money(ticket.paid_amount || 0)}</div></td><td><div class="actions-cell">${actions}</div></td></tr>`;
   }).join('') || `<tr><td colspan="6"><div class="empty"><b>${isTechnician ? 'Belum ada tiket di antrean teknisi' : 'Belum ada tiket servis'}</b>${isTechnician ? 'Tiket baru dari operator cabang ini akan muncul di sini.' : 'Buat tiket saat laptop diterima di toko.'}</div></td></tr>`}</tbody></table></div></section>`;
   page.querySelector('#new-service')?.addEventListener('click', () => serviceIntakeModal());
   page.querySelectorAll('[data-work-ticket]').forEach((button) => button.addEventListener('click', () => technicianServiceModal(tickets.find((ticket) => ticket.id === button.dataset.workTicket))));
@@ -4369,7 +4363,7 @@ async function servicePage(page) {
   page.querySelectorAll('[data-service-receipt]').forEach((button) => button.addEventListener('click', async () => {
     try {
       const ticket = tickets.find((row) => row.id === button.dataset.serviceReceipt);
-      await showServiceReceipt(ticket, button.dataset.receiptKind, technicians.get(ticket.assigned_technician_id));
+      await showServiceReceipt(ticket, button.dataset.receiptKind, ticket.technician_name);
     } catch (error) { toast(error.message, true); }
   }));
   page.querySelectorAll('[data-cancel-ticket]').forEach((button) => button.addEventListener('click', async () => { if (!confirm('Batalkan tiket servis ini?')) return; try { checkError(await supabase.rpc('update_customer_service', { _ticket_id: button.dataset.cancelTicket, _status: 'cancelled', _technician_note: '', _estimated_cost: 0 })); toast('Tiket servis dibatalkan.'); await showPage('service'); } catch (error) { toast(error.message, true); } }));
@@ -4392,27 +4386,19 @@ async function servicePage(page) {
 function technicianServiceModal(ticket) {
   if (!ticket) return;
   const nextStatuses = ['diagnosing', 'waiting_approval', 'waiting_parts', 'repairing', 'ready'];
-  openModal('Perbarui pekerjaan servis', `${ticket.ticket_number} · ${ticket.customer_name} · ${ticket.device_name}`, `<div class="notice">Keluhan: ${esc(ticket.complaint)}</div><div class="form-grid"><div class="field"><label>Status pekerjaan</label><select name="status" required>${nextStatuses.map((status) => `<option value="${status}" ${ticket.status === status ? 'selected' : ''}>${statusText[status]}</option>`).join('')}</select></div><div class="field"><label>Estimasi biaya servis</label><input name="estimated_cost" type="number" min="0" step="1000" value="${Number(ticket.estimated_cost || 0)}" required /></div><div class="field full"><label>Catatan pemeriksaan / progres</label><textarea name="technician_note" rows="4" required>${esc(ticket.technician_note || '')}</textarea></div></div>`, async (form) => {
+  openModal('Periksa dan update servis', `${ticket.ticket_number} · ${ticket.customer_name} · ${ticket.device_name}`, `<div class="notice">Keluhan pelanggan: ${esc(ticket.complaint)}</div><div class="form-grid"><div class="field"><label>Status servis</label><select name="status" required>${nextStatuses.map((status) => `<option value="${status}" ${ticket.status === status ? 'selected' : ''}>${statusText[status]}</option>`).join('')}</select></div><div class="field"><label>Estimasi biaya servis</label><input name="estimated_cost" type="number" min="0" step="1000" value="${Number(ticket.estimated_cost || 0)}" required /></div><div class="field full"><label>Catatan pemeriksaan / progres</label><textarea name="technician_note" rows="4" required>${esc(ticket.technician_note || '')}</textarea></div></div>`, async (form) => {
     checkError(await supabase.rpc('update_customer_service', { _ticket_id: ticket.id, _status: String(form.get('status')), _technician_note: String(form.get('technician_note')).trim(), _estimated_cost: Number(form.get('estimated_cost')) }));
-    toast(form.get('status') === 'ready' ? 'Tiket siap diambil dan masuk antrean serah terima operator.' : 'Progres teknisi tersimpan dan terlihat oleh operator.'); await showPage('service');
+    toast(form.get('status') === 'ready' ? 'Servis selesai. Tiket masuk antrean serah terima dan pembayaran.' : 'Pemeriksaan dan progres servis tersimpan.'); await showPage('service');
   }, 'Simpan progres');
 }
 
 async function serviceIntakeModal() {
-  const [technicianResult, customerResult] = await Promise.all([
-    supabase.from('profiles').select('id,full_name').eq('organization_id', state.organization.id).eq('branch_id', state.branchId).eq('role', 'technician').order('full_name'),
-    supabase.from('customers').select('id,name,phone,customer_type').eq('organization_id', state.organization.id).order('name'),
-  ]);
-  if (technicianResult.error) return toast(technicianResult.error.message, true);
+  const customerResult = await supabase.from('customers').select('id,name,phone,customer_type').eq('organization_id', state.organization.id).order('name');
   if (customerResult.error) return toast(customerResult.error.message, true);
-  const technicianRows = technicianResult.data || [];
   const customerRows = customerResult.data || [];
-  const technicians = technicianRows || [];
   const ticketId = crypto.randomUUID();
-  const ticketNumber = `SRV-${new Date().toISOString().slice(2, 10).replaceAll('-', '')}-${crypto.randomUUID().slice(0, 4).toUpperCase()}`;
-  const host = openModal('Terima laptop servis', 'Pilih pelanggan terdaftar atau buat data baru. Tiket dan riwayat pelanggan akan saling terhubung.', `<div class="form-grid">${branchField()}<div class="field full"><label>Pelanggan</label><select name="customer_id" required><option value="__new__">＋ Pelanggan baru · otomatis ditambahkan ke data pelanggan</option>${customerRows.map((customer) => `<option value="${customer.id}">${esc(customer.name)} · ${esc(customer.phone || 'tanpa telepon')} · ${customer.customer_type === 'reseller' ? 'Reseller' : 'End user'}</option>`).join('')}</select></div><div class="field"><label>Nama pelanggan</label><input name="customer_name" required /></div><div class="field"><label>No. telepon / WhatsApp</label><input name="customer_phone" /></div><div class="field full"><label>Teknisi cabang</label><select name="assigned_technician_id"><option value="">Belum ditugaskan</option>${technicians.map((person,index) => `<option value="${person.id}" ${index===0?'selected':''}>${esc(person.full_name)}</option>`).join('')}</select></div><div class="field"><label>Unit / model</label><input name="device_name" required placeholder="Contoh: Lenovo IdeaPad Slim 3" /></div><div class="field"><label>Nomor seri</label><input name="serial_number" /></div><div class="field full"><label>Keluhan pelanggan</label><textarea name="complaint" required></textarea></div><div class="field"><label>Estimasi awal (Rp)</label><input name="estimated_cost" type="number" min="0" value="0" /></div><div class="field"><label>Foto kondisi awal <span class="required">wajib</span></label><input name="intake_photo" type="file" accept="image/*" capture="environment" required /></div></div>`, async (form) => {
-    const assignedTechnicianId = String(form.get('assigned_technician_id') || '') || null;
-    const assignedTechnician = technicians.find((person) => person.id === assignedTechnicianId);
+  const ticketNumber = 'pending';
+  const host = openModal('Terima laptop servis', 'Catat kondisi awal; Admin Pusat atau Kasir cabang menangani pemeriksaan dan tindak lanjut.', `<input type="hidden" name="branch_id" value="${esc(state.branchId)}" /><div class="form-grid"><div class="field full"><label>Pelanggan</label><select name="customer_id" required><option value="__new__">＋ Pelanggan baru · otomatis ditambahkan ke data pelanggan</option>${customerRows.map((customer) => `<option value="${customer.id}">${esc(customer.name)} · ${esc(customer.phone || 'tanpa telepon')} · ${customer.customer_type === 'reseller' ? 'Reseller' : 'End user'}</option>`).join('')}</select></div><div class="field"><label>Nama pelanggan</label><input name="customer_name" required /></div><div class="field"><label>No. telepon / WhatsApp</label><input name="customer_phone" /></div><div class="field"><label>Unit / model</label><input name="device_name" required placeholder="Contoh: Lenovo IdeaPad Slim 3" /></div><div class="field"><label>Nomor seri</label><input name="serial_number" /></div><div class="field full"><label>Keluhan pelanggan</label><textarea name="complaint" required></textarea></div><div class="field"><label>Estimasi awal (Rp)</label><input name="estimated_cost" type="number" min="0" value="0" /></div><div class="field"><label>Foto kondisi awal <span class="required">wajib</span></label><input name="intake_photo" type="file" accept="image/*" capture="environment" required /></div></div>`, async (form) => {
     const file = form.get('intake_photo');
     if (!(file instanceof File) || !file.size) throw new Error('Foto kondisi awal wajib dilampirkan.');
     const compressed = await compressPhoto(file);
@@ -4429,25 +4415,24 @@ async function serviceIntakeModal() {
         _customer_name: String(form.get('customer_name')).trim(),
         _customer_phone: String(form.get('customer_phone')).trim(),
         _device_name: String(form.get('device_name')).trim(),
-        _serial_number: String(item.serial_number || '').trim(),
+        _serial_number: String(form.get('serial_number') || '').trim(),
         _complaint: String(form.get('complaint')).trim(),
         _estimated_cost: Number(form.get('estimated_cost') || 0),
-        _assigned_technician_id: assignedTechnicianId,
+        _assigned_technician_id: null,
         _intake_photo_path: path,
       }));
     }
     catch (error) { await supabase.storage.from('service-evidence').remove([path]); throw error; }
-    toast(`Tiket ${ticketNumber} tersimpan dan terhubung ke data pelanggan.`);
     if (state.page !== 'service' || state.branchId !== branchId) return;
-    await showPage('service');
-    if (!host.contains(modalForm) || state.page !== 'service' || state.branchId !== branchId) return;
     try {
       const ticket = checkError(await supabase.from('service_tickets').select('*,customers(id,name,phone)')
         .eq('id', ticketId).eq('branch_id', branchId).single());
+      toast(`Tiket ${ticket.ticket_number} tersimpan dan terhubung ke data pelanggan.`);
+      await showPage('service');
       if (!host.contains(modalForm) || state.page !== 'service' || state.branchId !== branchId) return;
-      await showServiceReceipt(ticket, 'intake', assignedTechnician?.full_name);
+      await showServiceReceipt(ticket, 'intake');
     } catch {
-      toast('Tiket sudah tersimpan. Buka Bukti penerimaan dari daftar tiket untuk menyiapkan PDF.', true);
+      toast('Tiket sudah tersimpan. Buka Nota laptop masuk dari daftar servis untuk menyiapkan PDF.', true);
     }
   }, 'Simpan tiket');
   const modalForm = host.querySelector('#active-modal');
@@ -4510,7 +4495,19 @@ function finishService(ticket) {
       _handover_photo_path: path
     }));
     toast('Serah terima tersimpan dan masuk laporan cabang.');
+    const completedTicket = {
+      ...ticket,
+      status: 'handed_over',
+      final_cost: Number(form.get('final_cost')),
+      paid_amount: Number(form.get('paid_amount')),
+      due_date: form.get('due_date') || null,
+      handover_photo_path: path,
+      handed_over_at: new Date().toISOString(),
+    };
+    const refreshed = await supabase.from('service_tickets').select('*,customers(id,name,phone)').eq('id', ticket.id).maybeSingle();
+    const receiptTicket = refreshed.data || completedTicket;
     if (state.page === 'service' && state.branchId === ticket.branch_id) await showPage('service');
+    await showServiceReceipt(receiptTicket, 'handover', receiptTicket.technician_name);
   }, 'Simpan serah terima');
   const form = host.querySelector('#active-modal');
   const updateDue = () => {
@@ -6383,10 +6380,9 @@ function showPublicProduct(product) {
 
 async function showServiceReceipt(ticket, kind, technicianName) {
   const handover = kind === 'handover';
-  const shareReceipt = !handover;
-  const whatsapp = serviceCustomerWhatsApp(ticket);
+  const shareReceipt = true;
   if (handover && ticket.status !== 'handed_over') return;
-  const title = handover ? 'Bukti penyerahan selesai servis' : 'Bukti penerimaan servis';
+  const title = handover ? 'Nota serah terima selesai servis' : 'Invoice serah terima laptop servis';
   const logo = new URL('/store-logo-transparent.png', location.origin).href;
   const date = (value) => value ? new Date(value).toLocaleString('id-ID') : '—';
   const trackingCode = ticket.short_tracking_code || ticket.tracking_code;
@@ -6397,13 +6393,21 @@ async function showServiceReceipt(ticket, kind, technicianName) {
     const { default: QRCode } = await import('qrcode');
     qr = await QRCode.toDataURL(link.href, { width: 320 });
   }
+  const whatsappBase = serviceCustomerWhatsApp(ticket);
+  const shareText = [
+    `Halo ${ticket.customer_name || ticket.customers?.name || ''}, berikut ${handover ? 'nota serah terima laptop selesai servis' : 'invoice penerimaan laptop servis'} dari ${state.organization.name}.`,
+    `No. tiket: ${ticket.ticket_number}`,
+    link?.href ? `Lacak servis: ${link.href}` : '',
+    'PDF nota dapat dilampirkan melalui menu Bagikan PDF.',
+  ].filter(Boolean).join('\n');
+  const whatsapp = whatsappBase ? `${whatsappBase}?text=${encodeURIComponent(shareText)}` : '';
   const details = [
     ['Nama pelanggan', ticket.customer_name || ticket.customers?.name],
     ['No. HP / WhatsApp', ticket.customer_phone || ticket.customers?.phone],
     ['Unit / model', ticket.device_name],
     ['Nomor seri', ticket.serial_number],
     ['Diterima', date(ticket.created_at)],
-    ['Teknisi', technicianName || ticket.technician_name],
+    ['Petugas servis', technicianName || ticket.technician_name || 'Admin/Kasir toko'],
     ['Keluhan pelanggan', ticket.complaint, true],
   ];
   if (handover) {
@@ -6432,13 +6436,13 @@ async function showServiceReceipt(ticket, kind, technicianName) {
     </section>` : '<p>Kode pelacakan belum tersedia untuk tiket ini.</p>'}
   </article>`;
   const host = openModal(title, ticket.ticket_number, `${documentBody}
-    ${shareReceipt ? `<section class="service-share-panel" aria-label="Bagikan bukti servis">
-      <strong>Kirim bukti servis sebagai PDF</strong>
+    ${shareReceipt ? `<section class="service-share-panel" aria-label="Bagikan nota servis">
+      <strong>${handover ? 'Bagikan nota serah terima selesai servis' : 'Bagikan invoice penerimaan laptop servis'}</strong>
       <p class="field-hint" data-pdf-status role="status">Menyiapkan PDF…</p>
       <div class="actions-cell">
-        <button type="button" class="btn primary" data-share-pdf hidden>Bagikan PDF</button>
+        <button type="button" class="btn primary" data-share-pdf hidden>Bagikan PDF / WhatsApp</button>
         <button type="button" class="btn" data-download-pdf disabled>Unduh PDF</button>
-        ${whatsapp ? `<a class="btn" href="${esc(whatsapp)}" target="_blank" rel="noopener noreferrer">Buka chat pelanggan</a>` : ''}
+        ${whatsapp ? `<a class="btn" href="${esc(whatsapp)}" target="_blank" rel="noopener noreferrer">Buka WhatsApp pelanggan</a>` : ''}
       </div>
     </section>` : ''}
     ${link ? `<div class="field"><label for="service-tracking-link">Link pelacakan pelanggan</label><input id="service-tracking-link" value="${esc(link.href)}" readonly /></div>
@@ -6481,12 +6485,12 @@ async function showServiceReceipt(ticket, kind, technicianName) {
         branch: branchName(ticket.branch_id), details: [...details, ['Status servis', statusText[ticket.status]]],
         logo, qr, trackingCode, trackingUrl: link ? link.origin + link.pathname : '',
       });
-      const filename = `Bukti-Servis-${ticket.ticket_number.replace(/[^\w-]/g, '-')}.pdf`;
+      const filename = `${handover ? 'Nota-Selesai-Servis' : 'Invoice-Penerimaan-Servis'}-${ticket.ticket_number.replace(/[^\w-]/g, '-')}.pdf`;
       const file = new File([data], filename, { type: 'application/pdf' });
       const canShare = Boolean(navigator.share && navigator.canShare?.({ files: [file] }));
       status.textContent = canShare
-        ? 'Pilih WhatsApp dan kontak pelanggan saat menu berbagi terbuka.'
-        : whatsapp ? 'Unduh PDF, buka chat pelanggan, lalu lampirkan file sebagai dokumen.'
+        ? 'Tekan Bagikan PDF / WhatsApp, lalu pilih WhatsApp dan pelanggan. File PDF ikut terlampir.'
+        : whatsapp ? 'Unduh PDF, buka WhatsApp pelanggan, lalu lampirkan PDF dari folder Unduhan.'
           : 'Nomor WhatsApp pelanggan belum tersedia atau tidak valid. PDF tetap bisa diunduh.';
       download.disabled = false;
       download.addEventListener('click', () => {
