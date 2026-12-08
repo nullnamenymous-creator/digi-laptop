@@ -507,23 +507,34 @@ function productCopyValues(form) {
   };
 }
 
+const MAX_PRODUCT_GALLERY_PHOTOS = 9;
+
 function galleryFields(product) {
   const photos = product?.gallery_paths || [];
-  return Array.from({ length: 3 }, (_, i) => `<div class="field">
-    <label for="gallery-photo-${i}">Foto ${i + 2} (opsional)</label>
-    ${photos[i] ? `<img class="product-gallery-thumb" src="${esc(productImageUrl(photos[i]))}" alt="Foto ${i + 2}" />
-    <label><input type="checkbox" name="remove_gallery_${i}" /> Lepas foto</label>` : ''}
-    <input id="gallery-photo-${i}" type="file" name="gallery_${i}" accept="image/jpeg,image/png,image/webp" />
+  const existing = photos.map((path, i) => `<div class="product-gallery-edit-item">
+    <img class="product-gallery-thumb" src="${esc(productImageUrl(path))}" alt="Foto tambahan ${i + 1}" />
+    <label><input type="checkbox" name="remove_gallery_${i}" /> Hapus foto</label>
   </div>`).join('');
+  const pickerId = `gallery-photos-${product?.id || 'new'}`;
+  return `<div class="field full product-gallery-fields">
+    <label for="${esc(pickerId)}">Foto tambahan (bisa pilih beberapa sekaligus)</label>
+    ${existing ? `<div class="product-gallery-edit-list">${existing}</div>` : ''}
+    <input id="${esc(pickerId)}" type="file" name="gallery_files" accept="image/jpeg,image/png,image/webp" multiple />
+    <small class="field-hint">Maksimal 10 foto per produk, termasuk foto utama. Pilih sampai ${Math.max(0, MAX_PRODUCT_GALLERY_PHOTOS - photos.length)} foto tambahan.</small>
+  </div>`;
 }
 
 async function readGallery(form, existing = []) {
-  const paths = [];
-  for (let i = 0; i < 3; i++) {
-    const file = form.get(`gallery_${i}`);
-    if (file?.size) paths.push(await uploadProductPhoto(file, crypto.randomUUID()));
-    else if (existing[i] && !form.has(`remove_gallery_${i}`)) paths.push(existing[i]);
+  const kept = existing.filter((_, i) => !form.has(`remove_gallery_${i}`));
+  const files = form.getAll('gallery_files').filter((file) => file?.size > 0);
+  if (kept.length + files.length > MAX_PRODUCT_GALLERY_PHOTOS) {
+    throw new Error(`Maksimal ${MAX_PRODUCT_GALLERY_PHOTOS + 1} foto per produk. Hapus foto lama atau kurangi pilihan foto baru.`);
   }
+  if (files.some((file) => !['image/jpeg', 'image/png', 'image/webp'].includes(file.type))) {
+    throw new Error('Gunakan foto berformat JPG, PNG, atau WebP.');
+  }
+  const paths = [...kept];
+  for (const file of files) paths.push(await uploadProductPhoto(file, crypto.randomUUID()));
   return paths;
 }
 
@@ -3460,7 +3471,7 @@ function syncProductPublicToggle(form, category, checkboxName = 'is_public', cur
 
 function productModal(product = null, available = 0) {
   const v=(key,fallback='')=>esc(product?.[key]??fallback);
-  const host = openModal(product?'Edit produk':'Tambah produk', product?'Perbarui harga, spesifikasi, kategori, garansi, dan foto produk.':'Setiap produk dilengkapi foto dari file, galeri, atau kamera.', `${product ? `<div class="notice product-form-stock"><strong>${readyStockLabel()} di ${esc(branchName(state.branchId))}: ${Number(available).toLocaleString('id-ID')} unit</strong></div>` : ''}<div class="form-grid"><div class="field"><label>Merek</label><input name="brand" value="${v('brand')}" /></div><div class="field"><label>Tipe</label><input name="model" value="${v('model')}" /></div><div class="field"><label>Kategori</label><select name="category" ${isCentralAdmin() && product ? 'disabled' : ''}>${['Laptop','Sparepart','Aksesori','Lainnya'].map(x=>`<option ${product?.category===x?'selected':''}>${x}</option>`).join('')}</select></div><div class="field"><label>Garansi (bulan)</label><input name="warranty_months" type="number" min="0" value="${v('warranty_months',1)}" required /></div><div class="field"><label>Modal beli per unit</label><input name="cost_price" type="number" min="0" value="${v('cost_price',0)}" required /></div><div class="field"><label>Harga end user</label><input name="retail_price" type="number" min="0" value="${v('retail_price',0)}" required /></div><div class="field"><label>Harga reseller</label><input name="reseller_price" type="number" min="0" value="${v('reseller_price',0)}" required /></div><label class="product-public-toggle"><input type="checkbox" name="is_public" ${product?.is_public ? 'checked' : ''} /> Tampilkan di katalog publik jika stok tersedia</label>${productPromoField(product)}${productCopyFields(product)}</div><details class="product-form-photos" ${product ? '' : 'open'}><summary>Foto produk</summary><div class="form-grid">${productPhotoPicker(product?.image_path||'')}${product ? '' : galleryFields()}</div></details>`, async (form) => {
+  const host = openModal(product?'Edit produk':'Tambah produk', product?'Perbarui harga, spesifikasi, kategori, garansi, dan foto produk.':'Setiap produk dilengkapi foto dari file, galeri, atau kamera.', `${product ? `<div class="notice product-form-stock"><strong>${readyStockLabel()} di ${esc(branchName(state.branchId))}: ${Number(available).toLocaleString('id-ID')} unit</strong></div>` : ''}<div class="form-grid"><div class="field"><label>Merek</label><input name="brand" value="${v('brand')}" /></div><div class="field"><label>Tipe</label><input name="model" value="${v('model')}" /></div><div class="field"><label>Kategori</label><select name="category" ${isCentralAdmin() && product ? 'disabled' : ''}>${['Laptop','Sparepart','Aksesori','Lainnya'].map(x=>`<option ${product?.category===x?'selected':''}>${x}</option>`).join('')}</select></div><div class="field"><label>Garansi (bulan)</label><input name="warranty_months" type="number" min="0" value="${v('warranty_months',1)}" required /></div><div class="field"><label>Modal beli per unit</label><input name="cost_price" type="number" min="0" value="${v('cost_price',0)}" required /></div><div class="field"><label>Harga end user</label><input name="retail_price" type="number" min="0" value="${v('retail_price',0)}" required /></div><div class="field"><label>Harga reseller</label><input name="reseller_price" type="number" min="0" value="${v('reseller_price',0)}" required /></div><label class="product-public-toggle"><input type="checkbox" name="is_public" ${product?.is_public ? 'checked' : ''} /> Tampilkan di katalog publik jika stok tersedia</label>${productPromoField(product)}${productCopyFields(product)}</div><details class="product-form-photos" ${product ? '' : 'open'}><summary>Foto produk (maksimal 10)</summary><div class="form-grid">${productPhotoPicker(product?.image_path||'')}${galleryFields(product)}</div></details>`, async (form) => {
     if (!canEditProducts()) throw new Error('Akses perubahan produk ditolak.');
     const { name, sku, brand, model } = productIdentity(form, product);
     const promo = productPromoValues(form, product, Number(form.get('retail_price')));
@@ -3469,13 +3480,21 @@ function productModal(product = null, available = 0) {
     const values={name,sku,brand,model,category:form.get('category') || product?.category,cost_price:Number(form.get('cost_price')),retail_price:Number(form.get('retail_price')),reseller_price:Number(form.get('reseller_price')),warranty_months:Number(form.get('warranty_months')),image_path:imagePath,is_public:productPublicValue(form, form.get('category') || product?.category, 'is_public', product?.is_public),...productCopyValues(form), ...promo};
     if(Object.values(values).some(value=>typeof value==='number'&&(!Number.isFinite(value)||value<0)))throw new Error('Harga dan masa garansi harus berupa angka nol atau lebih.');
     if (product) {
+      const previousGallery = product.gallery_paths || [];
+      const gallery = await readGallery(form, previousGallery);
+      const { error: photoError } = await supabase.rpc('set_product_gallery', {
+        _product_id: product.id, _cover: imagePath, _gallery: gallery,
+        _previous_cover: product.image_path, _previous_gallery: previousGallery,
+      });
+      if (photoError) throw photoError;
+      const { image_path: _updatedImagePath, ...productValues } = values;
       const changes = isCentralAdmin()
-        ? { name, brand, model, image_path: imagePath, warranty_months: values.warranty_months,
+        ? { name, brand, model, warranty_months: values.warranty_months,
           ...(product.is_public !== values.is_public ? { is_public: values.is_public } : {}),
           ...Object.fromEntries(['cost_price', 'retail_price', 'reseller_price']
             .filter((key) => Number(product[key]) !== values[key]).map((key) => [key, values[key]])),
           ...productCopyValues(form), ...promo }
-        : values;
+        : productValues;
       checkError(await supabase.from('products').update(changes).eq('id', product.id).select('id').single());
       toast('Detail produk diperbarui.');
     } else {
@@ -6261,7 +6280,7 @@ async function catalogOrdersPage(page) {
 }
 
 function showPublicProduct(product) {
-  const photos = [...new Set([product.image_path, ...(product.gallery_paths || [])].filter(Boolean))].slice(0, 4);
+  const photos = [...new Set([product.image_path, ...(product.gallery_paths || [])].filter(Boolean))].slice(0, MAX_PRODUCT_GALLERY_PHOTOS + 1);
   const specs = pamphletSpecs.flatMap(([key, label]) => {
     const value = product.specifications?.[key]?.trim();
     return value ? [[label, value]] : [];
