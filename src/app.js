@@ -235,6 +235,7 @@ function showShell() {
   const centralAdminNavGroups = [
     ['Ringkasan', '▦', ['dashboard']],
     ['Laptop masuk', '⌁', ['receiving','qc_workflow']],
+    ['Servis pelanggan', '⌁', ['service']],
     ['Stok & distribusi', '▧', ['inventory','parts_stock','transfers','scrap_warehouse']],
     ['Penjualan & laporan', '▣', ['orders','reports','return_reports']],
   ];
