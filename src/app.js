@@ -1,7 +1,6 @@
 import { pamphletSpecs, renderProductPamphlet, downloadProductPamphlet } from './product-pamphlet.js';
 import { downloadProductCatalog } from './product-catalog-pdf.js';
 import { hasBackendConfig, supabase } from './supabase.js';
-import { mountPrayerReminder } from './prayer-reminder.js';
 import { mountGuardian } from './guardian.js';
 import { clearCashierCache } from './guardian-cache.js';
 import { verifyExistingMfa, setupGuardianMfa } from './guardian-mfa.js';
@@ -6005,6 +6004,35 @@ function openCatalogAssistant({ products, branch, onProduct }) {
   messageField.focus();
 }
 
+function mountPublicCatalogAssistant({ products, branch }) {
+  document.querySelector('.public-assistant-float')?.remove();
+  const widget = document.createElement('aside');
+  widget.className = 'public-assistant-float';
+  widget.setAttribute('aria-label', 'Asisten pemilihan laptop');
+  widget.innerHTML = `<button type="button" class="public-assistant-float-message" data-open-public-assistant>
+      Perlu bantuan? Klik asisten untuk mencari laptop atau bertanya hal lain.
+    </button>
+    <button type="button" class="public-assistant-float-bot" data-open-public-assistant aria-label="Buka asisten laptop">
+      <svg class="public-assistant-bot-art" viewBox="0 0 64 64" aria-hidden="true">
+        <path class="public-assistant-bot-antenna" d="M32 5v8" />
+        <circle class="public-assistant-bot-signal" cx="32" cy="4" r="3" />
+        <rect class="public-assistant-bot-head" x="10" y="13" width="44" height="36" rx="14" />
+        <path class="public-assistant-bot-ear" d="M10 27H6v12h5M54 27h4v12h-5" />
+        <rect class="public-assistant-bot-face" x="16" y="20" width="32" height="23" rx="9" />
+        <circle class="public-assistant-bot-eye" cx="26" cy="30" r="2.6" />
+        <circle class="public-assistant-bot-eye" cx="38" cy="30" r="2.6" />
+        <path class="public-assistant-bot-smile" d="M26 36c3.5 3 8.5 3 12 0" />
+        <path class="public-assistant-bot-neck" d="M27 49v4h10v-4" />
+        <rect class="public-assistant-bot-body" x="20" y="52" width="24" height="8" rx="4" />
+      </svg>
+      <span class="public-assistant-bot-glow" aria-hidden="true"></span>
+    </button>`;
+  document.body.append(widget);
+  widget.querySelectorAll('[data-open-public-assistant]').forEach((button) => button.addEventListener('click', () => {
+    openCatalogAssistant({ products, branch, onProduct: showPublicProduct });
+  }));
+}
+
 function customerPortal(tracking) {
   root.innerHTML = `<main class="catalog-page storefront" id="storefront-top">
     <header class="storefront-header">
@@ -6101,6 +6129,7 @@ function customerPortal(tracking) {
       ? allProducts.filter(product => (product.available_branches || []).some(branchMatch))
         .map(product => ({ ...product, available_branches: [requestedCatalogBranch] }))
       : allProducts;
+    mountPublicCatalogAssistant({ products, branch: requestedCatalogBranch });
     const catalogHeading = requestedCatalogBranch ? `Katalog Cabang ${esc(requestedCatalogBranch)}` : 'Katalog produk';
     const storePhone = allProducts.map((product) => String(product.phone || '').replace(/\D/g, '').replace(/^0/, '62')).find(Boolean);
     if (storePhone) {
@@ -6129,11 +6158,6 @@ function customerPortal(tracking) {
     const hasPromo = (product) => publicRetailPrice(product) < Number(product.retail_price);
     panel.innerHTML = `<h2>${catalogHeading}</h2>
       ${unavailableNotice}
-      <section class="storefront-ai-callout" aria-label="Bantuan memilih laptop">
-        <span class="storefront-ai-mark" aria-hidden="true">✦</span>
-        <div><strong>Bingung memilih laptop?</strong><p>Ceritakan kebutuhan dan anggaranmu untuk mendapat saran dari asisten laptop.</p></div>
-        <button class="btn primary" type="button" data-open-public-assistant>Tanya asisten</button>
-      </section>
       <div class="storefront-filter-panel">
         <div class="storefront-filters">
           <input type="search" aria-label="Cari laptop" placeholder="Cari laptop atau spek" />
@@ -6268,9 +6292,6 @@ function customerPortal(tracking) {
     }, { signal: viewportListener.signal });
     search.addEventListener('input', renderFirstPage);
     sort.addEventListener('change', renderFirstPage);
-    panel.querySelector('[data-open-public-assistant]').addEventListener('click', () => {
-      openCatalogAssistant({ products, branch: requestedCatalogBranch, onProduct: showPublicProduct });
-    });
     renderFirstPage();
     if (sharedProductId) panel.scrollIntoView();
     if (sharedProduct) showPublicProduct(sharedProduct);
@@ -6727,7 +6748,6 @@ start().catch((error) => {
   loading.innerHTML = '<p role="alert">Digi-Laptop belum bisa dibuka. Periksa koneksi lalu coba lagi.</p><button class="btn" type="button">Muat ulang</button>';
   loading.querySelector('button').addEventListener('click', () => location.reload());
 });
-mountPrayerReminder();
 mountGuardian({
   canManage,
   onSetupMfa: () => setupGuardianMfa(supabase, openModal, toast).catch(error => toast(error.message, true)),
