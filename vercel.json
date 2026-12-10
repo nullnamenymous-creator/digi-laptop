@@ -1,4 +1,9 @@
 {
+  "functions": {
+    "api/public-ai-assistant.js": {
+      "maxDuration": 30
+    }
+  },
   "rewrites": [
     {
       "source": "/foto-produk",

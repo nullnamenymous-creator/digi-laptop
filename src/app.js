@@ -5861,6 +5861,150 @@ function catalogNeedReason(product, need) {
   return '';
 }
 
+function openCatalogAssistant({ products, branch, onProduct }) {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'public-product-dialog public-assistant-dialog';
+  dialog.setAttribute('aria-labelledby', 'public-assistant-title');
+  dialog.innerHTML = `<header><div><span class="public-assistant-eyebrow">DIGITAL LAPTOP JOMBANG</span><h2 id="public-assistant-title">Asisten pilih laptop</h2></div><button type="button" aria-label="Tutup asisten">×</button></header>
+    <div class="public-assistant-body">
+      <p class="public-assistant-note">Ceritakan kebutuhan dan anggaranmu. Asisten akan mencocokkan dengan katalog yang tersedia.</p>
+      <div class="public-assistant-log" role="log" aria-live="polite" aria-relevant="additions">
+        <div class="public-assistant-message is-assistant">Halo! Laptopnya akan dipakai untuk apa, dan kisaran anggarannya berapa?</div>
+      </div>
+      <div class="public-assistant-prompts" aria-label="Contoh pertanyaan">
+        <button type="button" data-prompt="Laptop untuk kuliah dan tugas, anggaran sekitar 4 juta">Kuliah · 4 jutaan</button>
+        <button type="button" data-prompt="Saya butuh laptop untuk kerja kantor, apa yang cocok?">Kerja kantor</button>
+        <button type="button" data-prompt="Laptop untuk desain ringan, rekomendasinya apa?">Desain ringan</button>
+        <button type="button" data-prompt="Saya ingin laptop untuk bermain game, apa yang tersedia?">Main game</button>
+      </div>
+      <form class="public-assistant-form">
+        <label class="visually-hidden" for="public-assistant-message">Pertanyaan tentang laptop</label>
+        <textarea id="public-assistant-message" name="message" maxlength="500" rows="2" placeholder="Contoh: untuk kuliah, budget maksimal 5 juta…" required></textarea>
+        <button class="btn primary" type="submit">Kirim</button>
+      </form>
+      <p class="public-assistant-status" role="status"></p>
+      <small class="public-assistant-disclaimer">Pertanyaan diproses layanan AI. Harga mengikuti katalog saat dikirim dan stok dapat berubah; konfirmasi ke cabang sebelum datang. Jangan sertakan nomor telepon atau data pribadi.</small>
+    </div>`;
+  dialog.querySelector('header button').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+  dialog.addEventListener('close', () => dialog.remove(), { once: true });
+  document.body.append(dialog);
+  dialog.showModal();
+
+  const log = dialog.querySelector('.public-assistant-log');
+  const form = dialog.querySelector('.public-assistant-form');
+  const messageField = form.elements.message;
+  const sendButton = form.querySelector('button[type="submit"]');
+  const status = dialog.querySelector('.public-assistant-status');
+  const history = [];
+  const addMessage = (role, content, recommendations = []) => {
+    const bubble = document.createElement('div');
+    bubble.className = 'public-assistant-message ' + (role === 'user' ? 'is-user' : 'is-assistant');
+    const text = document.createElement('p');
+    text.textContent = content;
+    bubble.append(text);
+    if (role === 'assistant' && recommendations.length) {
+      const cards = document.createElement('div');
+      cards.className = 'public-assistant-recommendations';
+      recommendations.forEach((recommendation) => {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'public-assistant-product';
+        const image = document.createElement('span');
+        image.className = 'public-assistant-product-photo';
+        if (recommendation.image_path) {
+          const img = document.createElement('img');
+          img.src = publicProductPhotoUrl(recommendation.image_path);
+          img.alt = '';
+          img.loading = 'lazy';
+          image.append(img);
+        } else image.textContent = 'Digital Laptop';
+        const details = document.createElement('span');
+        details.className = 'public-assistant-product-details';
+        const name = document.createElement('strong');
+        name.textContent = recommendation.name || [recommendation.brand, recommendation.model].filter(Boolean).join(' ') || 'Laptop';
+        const price = document.createElement('b');
+        price.textContent = money(recommendation.public_price);
+        const availability = document.createElement('small');
+        availability.textContent = (recommendation.available_branches || []).length
+          ? 'Tersedia di ' + recommendation.available_branches.join(', ')
+          : 'Cek ketersediaan di toko';
+        const specSummary = Object.entries(recommendation.specifications || {}).slice(0, 2)
+          .map(([key, value]) => key.toLocaleUpperCase('id') + ' ' + value).join(' · ');
+        details.append(name, price);
+        if (specSummary) {
+          const specs = document.createElement('small');
+          specs.textContent = specSummary;
+          details.append(specs);
+        }
+        details.append(availability);
+        const arrow = document.createElement('span');
+        arrow.className = 'public-assistant-product-arrow';
+        arrow.textContent = 'Lihat →';
+        card.append(image, details, arrow);
+        card.addEventListener('click', () => {
+          dialog.close();
+          const product = products.find((item) => item.product_id === recommendation.id);
+          if (product) onProduct(product);
+          else location.assign('/produk/' + encodeURIComponent(recommendation.id));
+        });
+        cards.append(card);
+      });
+      bubble.append(cards);
+    }
+    log.append(bubble);
+    log.scrollTop = log.scrollHeight;
+  };
+
+  const send = async () => {
+    const message = messageField.value.trim();
+    if (message.length < 2 || sendButton.disabled) return;
+    addMessage('user', message);
+    messageField.value = '';
+    status.textContent = 'Asisten sedang mencocokkan kebutuhan dengan katalog…';
+    sendButton.disabled = true;
+    messageField.disabled = true;
+    try {
+      const response = await fetch('/api/public-ai-assistant', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message, history: history.slice(-6), branch: branch || '' }),
+        signal: AbortSignal.timeout(30000),
+      });
+      const result = await response.json();
+      if (!dialog.isConnected) return;
+      if (!response.ok) throw new Error(result.error || 'Asisten belum dapat menjawab. Coba lagi.');
+      const recommendations = Array.isArray(result.recommendations)
+        ? result.recommendations.filter((item) => item && typeof item.id === 'string').slice(0, 3)
+        : [];
+      const answer = String(result.reply || 'Saya belum menemukan jawaban yang tepat. Boleh ceritakan kebutuhan laptopnya lebih spesifik?');
+      addMessage('assistant', answer, recommendations);
+      history.push({ role: 'user', content: message }, { role: 'assistant', content: answer });
+      if (history.length > 8) history.splice(0, history.length - 8);
+      status.textContent = '';
+    } catch (error) {
+      if (!dialog.isConnected) return;
+      status.textContent = error.name === 'TimeoutError' || error.name === 'AbortError'
+        ? 'Koneksi agak lama. Coba kirim pertanyaan sekali lagi.'
+        : error.message || 'Asisten belum bisa dihubungi. Coba lagi sebentar.';
+    } finally {
+      if (dialog.isConnected) {
+        sendButton.disabled = false;
+        messageField.disabled = false;
+        messageField.focus();
+      }
+    }
+  };
+  form.addEventListener('submit', (event) => { event.preventDefault(); send(); });
+  dialog.querySelectorAll('[data-prompt]').forEach((button) => button.addEventListener('click', () => {
+    messageField.value = button.dataset.prompt;
+    form.requestSubmit();
+  }));
+  messageField.focus();
+}
+
 function customerPortal(tracking) {
   root.innerHTML = `<main class="catalog-page storefront" id="storefront-top">
     <header class="storefront-header">
@@ -5985,6 +6129,11 @@ function customerPortal(tracking) {
     const hasPromo = (product) => publicRetailPrice(product) < Number(product.retail_price);
     panel.innerHTML = `<h2>${catalogHeading}</h2>
       ${unavailableNotice}
+      <section class="storefront-ai-callout" aria-label="Bantuan memilih laptop">
+        <span class="storefront-ai-mark" aria-hidden="true">✦</span>
+        <div><strong>Bingung memilih laptop?</strong><p>Ceritakan kebutuhan dan anggaranmu untuk mendapat saran dari asisten laptop.</p></div>
+        <button class="btn primary" type="button" data-open-public-assistant>Tanya asisten</button>
+      </section>
       <div class="storefront-filter-panel">
         <div class="storefront-filters">
           <input type="search" aria-label="Cari laptop" placeholder="Cari laptop atau spek" />
@@ -6119,6 +6268,9 @@ function customerPortal(tracking) {
     }, { signal: viewportListener.signal });
     search.addEventListener('input', renderFirstPage);
     sort.addEventListener('change', renderFirstPage);
+    panel.querySelector('[data-open-public-assistant]').addEventListener('click', () => {
+      openCatalogAssistant({ products, branch: requestedCatalogBranch, onProduct: showPublicProduct });
+    });
     renderFirstPage();
     if (sharedProductId) panel.scrollIntoView();
     if (sharedProduct) showPublicProduct(sharedProduct);
