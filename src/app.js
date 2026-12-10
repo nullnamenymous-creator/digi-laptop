@@ -3850,16 +3850,15 @@ async function openSaleReturnModal(sale,line,trigger) {
       toast(`Unit ini sudah diproses ${existing.mode==='refund'?'retur':'tukar'} dengan nomor ${existing.return_number}.`);
       return;
     }
-    const available=await fetchAllRows(supabase.from('stock_items').select('id,barcode,acquisition_cost,products(name,sku,category,retail_price,reseller_price)').eq('branch_id',sale.branch_id).eq('status','available').eq('quantity',1).order('created_at',{ascending:false}));
+    const available=await fetchAllRows(supabase.from('stock_items').select('id,barcode,serial_number,acquisition_cost,products(name,sku,category,retail_price,reseller_price)').eq('branch_id',sale.branch_id).eq('status','available').eq('quantity',1).order('created_at',{ascending:false}));
     const replacements=available.filter(item=>item.id!==line.stock_item_id && String(item.products?.category||'').toLowerCase()==='laptop' && Number(sale.customer_type==='reseller'?item.products?.reseller_price:item.products?.retail_price)>0);
     const originalAmount=Number(line.line_total||line.unit_price||0);
-    const options=replacements.map(item=>{const price=Number(sale.customer_type==='reseller'?item.products.reseller_price:item.products.retail_price);return `<option value="${item.id}" data-price="${price}">${esc(item.products?.name||'Laptop')} · ${esc(item.barcode)} · ${money(price)}</option>`;}).join('');
     const methodOptions=[['cash','Tunai'],['transfer','Transfer'],['qris','QRIS'],['debit','Kartu debit'],['other','Lainnya']].map(([value,label])=>`<option value="${value}" ${value===sale.payment_method?'selected':''}>${label}</option>`).join('');
     const host=openModal('Proses retur / tukar barang',`Nota ${esc(sale.receipt_number)} · ${esc(line.product_name)} · barcode ${esc(line.stock_items?.barcode||line.unit_barcode||'—')}`,
       `<div class="form-grid"><div class="notice full">Nota sudah lunas · ${money(originalAmount)} · dibayar ${esc(sale.payment_method||'—')}. Proses ini menjaga nota asli dan mencatat transaksi koreksi baru.</div>
       <div class="field"><label>Proses</label><select name="mode"><option value="refund">Retur dan kembalikan uang</option><option value="exchange" ${replacements.length?'':'disabled'}>Tukar dengan laptop lain ${replacements.length?'':'· stok kosong'}</option></select></div>
       <div class="field"><label>Kondisi laptop yang dikembalikan</label><select name="disposition"><option value="available">Layak dijual kembali</option><option value="repair_needed">Perlu diperbaiki · kirim ke teknisi</option><option value="not_sellable">Tidak layak jual · karantina</option></select></div>
-      <div class="field full" data-replacement-field hidden><label>Unit pengganti</label><select name="replacement_stock_item_id"><option value="">Pilih laptop pengganti</option>${options}</select><small data-exchange-difference class="field-hint"></small></div>
+      <div class="field full" data-replacement-field hidden><label for="return-replacement-search">Cari unit pengganti</label><div class="replacement-picker"><input id="return-replacement-search" type="search" data-replacement-search autocomplete="off" placeholder="Cari nama laptop, barcode, SKU, nomor seri, atau harga…"><input type="hidden" name="replacement_stock_item_id"><small class="field-hint">Hanya menampilkan laptop yang tersedia di cabang transaksi ini.</small><div class="replacement-results" data-replacement-results role="listbox" aria-label="Hasil pencarian unit pengganti" hidden></div><div class="replacement-selected" data-replacement-selected hidden></div></div><small data-exchange-difference class="field-hint"></small></div>
       <div class="field"><label>Metode refund / selisih uang</label><select name="payment_method" required>${methodOptions}</select></div>
       <div class="field full"><label>Alasan retur / tukar</label><textarea name="reason" minlength="5" maxlength="700" required placeholder="Contoh: unit mati setelah diterima, laptop tidak sesuai, atau kendala fungsi."></textarea></div>
       <div class="field full"><label>Catatan Admin untuk histori (opsional)</label><textarea name="admin_history_note" maxlength="250" placeholder="Catatan pemeriksaan atau tindak lanjut unit."></textarea></div>
@@ -3877,12 +3876,34 @@ async function openSaleReturnModal(sale,line,trigger) {
       },'Konfirmasi retur / tukar');
     const form=host.querySelector('#active-modal'), mode=form.elements.mode, replacement=form.elements.replacement_stock_item_id;
     const replacementField=host.querySelector('[data-replacement-field]'),difference=host.querySelector('[data-exchange-difference]');
+    const replacementSearch=host.querySelector('[data-replacement-search]'),replacementResults=host.querySelector('[data-replacement-results]'),replacementSelected=host.querySelector('[data-replacement-selected]');
+    const priceFor=item=>Number(sale.customer_type==='reseller'?item.products?.reseller_price:item.products?.retail_price)||0;
+    const normalizeSearch=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+    const renderReplacementResults=()=>{
+      const query=normalizeSearch(replacementSearch.value);
+      const matches=replacements.filter(item=>normalizeSearch([item.products?.name,item.products?.sku,item.barcode,item.serial_number,priceFor(item),money(priceFor(item))].join(' ')).includes(query)).slice(0,30);
+      replacementResults.innerHTML=matches.length?matches.map(item=>`<button type="button" class="replacement-option" role="option" data-replacement-id="${esc(item.id)}"><span><b>${esc(item.products?.name||'Laptop')}</b><small>${esc(item.barcode||'Tanpa barcode')}${item.products?.sku?` · SKU ${esc(item.products.sku)}`:''}${item.serial_number?` · SN ${esc(item.serial_number)}`:''}</small></span><strong>${money(priceFor(item))}</strong></button>`).join(''):`<div class="replacement-empty">${query?'Unit tidak ditemukan. Coba nama, barcode, SKU, nomor seri, atau harga lain.':'Tidak ada unit pengganti yang tersedia.'}</div>`;
+      if(matches.length===30&&replacements.length>matches.length)replacementResults.insertAdjacentHTML('beforeend','<div class="replacement-more">Menampilkan 30 hasil. Ketik lagi agar pencarian lebih spesifik.</div>');
+    };
+    replacementResults.addEventListener('click',event=>{
+      const option=event.target.closest('[data-replacement-id]');if(!option)return;
+      const chosen=replacements.find(item=>item.id===option.dataset.replacementId);if(!chosen)return;
+      replacement.value=chosen.id;replacementSearch.value='';replacementResults.hidden=true;
+      replacementSelected.innerHTML=`<div><span><b>${esc(chosen.products?.name||'Laptop')}</b><small>${esc(chosen.barcode||'Tanpa barcode')}${chosen.products?.sku?` · SKU ${esc(chosen.products.sku)}`:''}${chosen.serial_number?` · SN ${esc(chosen.serial_number)}`:''}</small></span><strong>${money(priceFor(chosen))}</strong><button type="button" class="small-btn" data-replacement-clear>Ganti</button></div>`;
+      replacementSelected.hidden=false;sync();
+    });
+    replacementSelected.addEventListener('click',event=>{
+      if(!event.target.closest('[data-replacement-clear]'))return;
+      replacement.value='';replacementSelected.hidden=true;replacementSearch.focus();replacementResults.hidden=false;renderReplacementResults();sync();
+    });
+    replacementSearch.addEventListener('focus',()=>{if(mode.value==='exchange'&&!replacement.value){replacementResults.hidden=false;renderReplacementResults();}});
+    replacementSearch.addEventListener('input',()=>{replacement.value='';replacementSelected.hidden=true;replacementResults.hidden=false;renderReplacementResults();sync();});
     const sync=()=>{
-      const exchanging=mode.value==='exchange';replacementField.hidden=!exchanging;replacement.required=exchanging;
-      const price=Number(replacement.selectedOptions[0]?.dataset.price||0),delta=price-originalAmount;
+      const exchanging=mode.value==='exchange';replacementField.hidden=!exchanging;replacementResults.hidden=!exchanging||Boolean(replacement.value);
+      const chosen=replacements.find(item=>item.id===replacement.value),price=chosen?priceFor(chosen):0,delta=price-originalAmount;
       difference.textContent=!exchanging?'':delta>0?`Pembeli menambah ${money(delta)}.`:delta<0?`Kembalikan selisih ${money(Math.abs(delta))} kepada pembeli.`:'Tidak ada selisih pembayaran.';
     };
-    mode.addEventListener('change',sync);replacement.addEventListener('change',sync);sync();
+    mode.addEventListener('change',()=>{if(mode.value==='exchange'&&!replacement.value){replacementResults.hidden=false;renderReplacementResults();}sync();});sync();
   } catch(error){toast(error.message||'Data retur belum dapat dimuat.',true);}
   finally{trigger.disabled=false;}
 }
