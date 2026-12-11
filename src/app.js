@@ -6506,6 +6506,7 @@ function showPublicProduct(product) {
         <div class="public-product-photos" aria-label="Galeri foto produk">
           ${photos.map((path, index) => `<img src="${esc(publicProductPhotoUrl(path))}" alt="${esc(product.name)} · Foto ${index + 1}" ${index ? 'loading="lazy"' : ''} />`).join('') || '<p>Foto belum tersedia.</p>'}
         </div>
+        ${photos.length ? '<button type="button" class="public-product-photo-expand" data-public-photo-expand>⤢ Perbesar foto</button>' : ''}
         ${photos.length > 1 ? `<div class="public-product-thumbs" aria-label="Pilih foto">${photos.map((path, index) =>
           `<button type="button" aria-label="Foto ${index + 1}" aria-pressed="${index === 0}"><img src="${esc(publicProductPhotoUrl(path))}" alt="" /></button>`).join('')}</div>` : ''}
       </div>
@@ -6543,6 +6544,60 @@ function showPublicProduct(product) {
   dialog.addEventListener('close', () => dialog.remove(), { once: true });
   const gallery = dialog.querySelector('.public-product-photos');
   const thumbs = [...dialog.querySelectorAll('.public-product-thumbs button')];
+  const openPhotoPreview = (initialIndex) => {
+    if (!photos.length) return;
+    const preview = document.createElement('dialog');
+    preview.className = 'public-photo-preview';
+    preview.setAttribute('aria-label', `Foto produk ${product.name}`);
+    preview.innerHTML = `<header><strong>${esc(product.name)}</strong><button type="button" data-preview-close aria-label="Tutup foto">×</button></header>
+      <div class="public-photo-preview-stage">
+        <button type="button" data-preview-prev aria-label="Foto sebelumnya">‹</button>
+        <figure><img alt="" /></figure>
+        <button type="button" data-preview-next aria-label="Foto berikutnya">›</button>
+      </div>
+      <footer><span data-preview-count></span><small>Geser foto atau gunakan tombol panah untuk melihat foto lainnya.</small></footer>`;
+    const image = preview.querySelector('figure img');
+    const count = preview.querySelector('[data-preview-count]');
+    let activeIndex = Math.max(0, Math.min(initialIndex, photos.length - 1));
+    const showPhoto = (index) => {
+      activeIndex = (index + photos.length) % photos.length;
+      image.src = publicProductPhotoUrl(photos[activeIndex]);
+      image.alt = `${product.name} · Foto ${activeIndex + 1}`;
+      count.textContent = `Foto ${activeIndex + 1} dari ${photos.length}`;
+    };
+    showPhoto(activeIndex);
+    preview.querySelector('[data-preview-prev]').hidden = photos.length < 2;
+    preview.querySelector('[data-preview-next]').hidden = photos.length < 2;
+    preview.querySelector('[data-preview-close]').addEventListener('click', () => preview.close());
+    preview.querySelector('[data-preview-prev]').addEventListener('click', () => showPhoto(activeIndex - 1));
+    preview.querySelector('[data-preview-next]').addEventListener('click', () => showPhoto(activeIndex + 1));
+    preview.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowLeft' && photos.length > 1) showPhoto(activeIndex - 1);
+      if (event.key === 'ArrowRight' && photos.length > 1) showPhoto(activeIndex + 1);
+    });
+    preview.addEventListener('click', (event) => {
+      if (event.target === preview) preview.close();
+    });
+    preview.addEventListener('close', () => preview.remove(), { once: true });
+    document.body.append(preview);
+    preview.showModal();
+    preview.querySelector('[data-preview-close]').focus();
+  };
+  [...gallery.querySelectorAll('img')].forEach((image, index) => {
+    image.tabIndex = 0;
+    image.setAttribute('role', 'button');
+    image.setAttribute('aria-label', `Perbesar foto ${index + 1}`);
+    image.addEventListener('click', () => openPhotoPreview(index));
+    image.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        openPhotoPreview(index);
+      }
+    });
+  });
+  dialog.querySelector('[data-public-photo-expand]')?.addEventListener('click', () => {
+    openPhotoPreview(Math.round(gallery.scrollLeft / gallery.clientWidth));
+  });
   thumbs.forEach((button, index) => button.addEventListener('click', () => {
     gallery.scrollTo({ left: index * gallery.clientWidth });
   }));
