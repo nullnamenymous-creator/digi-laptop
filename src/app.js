@@ -6010,21 +6010,10 @@ function mountPublicCatalogAssistant({ products, branch }) {
   widget.className = 'public-assistant-float';
   widget.setAttribute('aria-label', 'Asisten pemilihan laptop');
   widget.innerHTML = `<button type="button" class="public-assistant-float-message" data-open-public-assistant>
-      Perlu bantuan? Klik asisten untuk mencari laptop atau bertanya hal lain.
+      TANYAKAN SAYA KEBUTUHAN LAPTOP ANDA
     </button>
     <button type="button" class="public-assistant-float-bot" data-open-public-assistant aria-label="Buka asisten laptop">
-      <svg class="public-assistant-bot-art" viewBox="0 0 64 64" aria-hidden="true">
-        <path class="public-assistant-bot-antenna" d="M32 5v8" />
-        <circle class="public-assistant-bot-signal" cx="32" cy="4" r="3" />
-        <rect class="public-assistant-bot-head" x="10" y="13" width="44" height="36" rx="14" />
-        <path class="public-assistant-bot-ear" d="M10 27H6v12h5M54 27h4v12h-5" />
-        <rect class="public-assistant-bot-face" x="16" y="20" width="32" height="23" rx="9" />
-        <circle class="public-assistant-bot-eye" cx="26" cy="30" r="2.6" />
-        <circle class="public-assistant-bot-eye" cx="38" cy="30" r="2.6" />
-        <path class="public-assistant-bot-smile" d="M26 36c3.5 3 8.5 3 12 0" />
-        <path class="public-assistant-bot-neck" d="M27 49v4h10v-4" />
-        <rect class="public-assistant-bot-body" x="20" y="52" width="24" height="8" rx="4" />
-      </svg>
+      <img class="public-assistant-bot-art" src="/public-assistant-robot.jpg" alt="" />
       <span class="public-assistant-bot-glow" aria-hidden="true"></span>
     </button>`;
   document.body.append(widget);
