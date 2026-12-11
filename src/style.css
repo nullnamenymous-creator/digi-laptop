@@ -144,6 +144,18 @@ tbody tr:last-child td { border-bottom: 0; }
 tbody tr:hover td { background: #fafbf8; }
 .product-name { color: #25332a; font-weight: 700; }
 .field-hint { margin-top: 3px; color: #879188; font-size: 11px; }
+.employee-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.employee-summary .employee-summary-money { font-size: clamp(16px, 1.6vw, 22px); letter-spacing: -.035em; }
+.employee-panel .panel-head { align-items: flex-start; }
+.employee-filters { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 7px; }
+.employee-filters .search { min-width: 220px; }
+.employee-guidance { padding: 10px 14px; border-top: 1px solid #e8eee7; border-bottom: 1px solid #e2e9e1; background: #f7faf6; color: #627267; font-size: 11px; line-height: 1.5; }
+.employee-guidance b { color: #315340; }
+.employee-table { min-width: 930px; }
+.employee-table td[data-label="Alamat"] { max-width: 260px; white-space: normal; overflow-wrap: anywhere; line-height: 1.45; }
+.employee-table .actions-cell { min-width: 125px; }
+.employee-active-toggle { display: flex; align-items: center; gap: 8px; color: #526257; font-size: 12px; font-weight: 600; }
+.employee-active-toggle input { width: 17px; height: 17px; }
 .pill { display: inline-block; padding: 4px 6px; border: 1px solid #cbd9ce; background: #eff4ef; color: #376045; font-size: 10px; font-weight: 700; letter-spacing: .01em; }
 .pill.warn { border-color: #e4d3b5; background: #faf4e9; color: #8e652d; }
 .pill.blue { border-color: #c8d8df; background: #f0f5f6; color: #456672; }
@@ -173,6 +185,7 @@ tbody tr:hover td { background: #fafbf8; }
 .transfer-line-row { display: grid; grid-template-columns: minmax(0, 1fr) 110px auto; gap: 8px; align-items: center; }
 .transfer-item-line + .transfer-item-line { margin-top: 6px; padding-top: 6px; border-top: 1px solid #e5e9e3; }
 .field { display: grid; gap: 5px; min-width: 0; }
+.field[hidden] { display: none; }
 .field.full { grid-column: 1 / -1; }
 .contact-tabs { display: flex; gap: 0; margin: -5px 0 14px; border-bottom: 1px solid var(--line); }
 .contact-tab { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--body); font-size: 12px; font-weight: 600; }
@@ -549,6 +562,25 @@ tbody tr:hover td { background: #f7faef; }
   .inventory-controls .search { flex: 1 0 100%; }
   .catalog-toolbar { align-items: stretch; flex-direction: column; }
   .photo-picker { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 760px) {
+  .employee-summary { grid-template-columns: 1fr; gap: 8px; }
+  .employee-summary .card { min-height: 78px; padding: 11px 12px; }
+  .employee-summary .card-value { margin-top: 4px; font-size: 20px; }
+  .employee-summary .employee-summary-money { font-size: 18px; }
+  .employee-panel .panel-head { display: grid; grid-template-columns: minmax(0, 1fr); padding: 12px; }
+  .employee-filters { display: grid; grid-template-columns: 1fr 1fr; justify-content: stretch; }
+  .employee-filters .search { min-width: 0; width: 100%; grid-column: 1 / -1; }
+  .employee-filters .status-select { max-width: none; width: 100%; }
+  .employee-table, .employee-table tbody { display: block; min-width: 0; }
+  .employee-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .employee-table tbody tr:not([hidden]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 5px 0; border-bottom: 1px solid var(--line); }
+  .employee-table td { min-width: 0; padding: 8px 10px; border-bottom: 0; white-space: normal; overflow-wrap: anywhere; }
+  .employee-table td::before { display: block; margin-bottom: 3px; color: #728075; content: attr(data-label); font-size: 9px; font-weight: 750; letter-spacing: .05em; text-transform: uppercase; }
+  .employee-table td:first-child, .employee-table td[data-label="Alamat"], .employee-table td:last-child { grid-column: 1 / -1; }
+  .employee-table .actions-cell { gap: 6px; }
+  .employee-table .actions-cell .small-btn { min-height: 34px; padding: 6px 9px; font-size: 11px; }
 }
 .sale-photo-preview { min-height: 112px; display: flex; align-items: center; gap: 13px; padding: 9px; border: 1px solid #d4dbe0; background: #f3f5f6; color: #74818a; font-size: 12px; }
 .sale-photo-preview img { width: 132px; height: 92px; object-fit: contain; border: 1px solid #d8dfe2; background: #fff; }

@@ -44,14 +44,14 @@ const rolePages = () => {
   if (role === 'central_admin') return ['dashboard', 'orders', 'inventory', 'transfers', 'service', 'reports', 'return_reports', ...(atCentral() ? ['receiving', 'qc_workflow', 'parts_stock', 'scrap_warehouse'] : [])];
   if (role === 'investor') return ['inventory','reports'];
   if (role === 'technician') return ['service'];
-  if (role === 'owner') return ['dashboard','orders','inventory','transfers','service','warranty','contacts','finance','reports','return_reports','branches', ...(atCentral() ? ['receiving','qc_workflow','parts_stock','scrap_warehouse'] : [])];
+  if (role === 'owner') return ['dashboard','orders','inventory','transfers','service','warranty','contacts','finance','employees','reports','return_reports','branches', ...(atCentral() ? ['receiving','qc_workflow','parts_stock','scrap_warehouse'] : [])];
   if (role === 'operator' && atCentral()) return ['dashboard','inventory','service','warranty','contacts','reports'];
   return ['dashboard','inventory','transfers', ...(role === 'operator' ? ['orders','cashier'] : []), 'service','warranty', ...(role === 'operator' ? ['contacts'] : []), 'reports', ...(atCentral() ? ['receiving'] : [])];
 };
 const canTechnician = () => state.profile?.role === 'technician';
 const statusText = { received: 'Diterima', diagnosing: 'Diagnosa', waiting_approval: 'Menunggu persetujuan', waiting_parts: 'Menunggu sparepart', repairing: 'Sedang dikerjakan', ready: 'Siap diambil', handed_over: 'Diserahkan', cancelled: 'Dibatalkan' };
 const stockStatusText = { awaiting_qc_handover: 'Menunggu cek akhir Admin Pusat', reserved_online: 'Dipesan online', withdrawn: 'Dikeluarkan lewat koreksi', pending_qc: 'Menunggu QC', repair_needed: 'Perlu repair', repairing: 'Sedang repair', waiting_parts: 'Menunggu sparepart', available: 'Tersedia', not_sellable: 'Karantina / retur', scrap: 'Scrap / kanibal', sold: 'Terjual', used_for_service: 'Terpakai servis', transferred: 'Dipindahkan' };
-const pages = { orders: ['Pesanan online', '▣'], dashboard: ['Dashboard', '▦'], receiving: ['Penerimaan & barcode', '▤'], qc_workflow: ['Proses laptop', '⌁'], qc_service: ['Perbaikan unit', '⌁'], quality: ['Riwayat pemeriksaan', '⌁'], qc_handover: ['Cek unit lama', '▣'], qc_new: ['Cek unit masuk', '▤'], qc_archive: ['Arsip uji coba', '▤'], qc_parts: ['Unit perlu part', '▧'], qc_repair: ['Perbaikan unit', '⌁'], qc_scrap: ['Scrap / kanibal', '▣'], scrap_warehouse: ['Gudang Scrap Laptop', '▣'], qc_dispatch: ['Unit perlu cek akhir', '⇄'], parts_stock: ['Sparepart Pusat', '▧'], inventory: ['Produk & stok', '▧'], transfers: ['Mutasi stok', '⇄'], cashier: ['Kasir', '▣'], service: ['Servis pelanggan', '⌁'], warranty: ['Garansi', '◈'], contacts: ['Pelanggan & supplier', '♙'], finance: ['Keuangan', 'Rp'], reports: ['Laporan', '▥'], return_reports: ['Laporan Return', '↩'], branches: ['Pengaturan Aplikasi', '⌂'] };
+const pages = { orders: ['Pesanan online', '▣'], dashboard: ['Dashboard', '▦'], receiving: ['Penerimaan & barcode', '▤'], qc_workflow: ['Proses laptop', '⌁'], qc_service: ['Perbaikan unit', '⌁'], quality: ['Riwayat pemeriksaan', '⌁'], qc_handover: ['Cek unit lama', '▣'], qc_new: ['Cek unit masuk', '▤'], qc_archive: ['Arsip uji coba', '▤'], qc_parts: ['Unit perlu part', '▧'], qc_repair: ['Perbaikan unit', '⌁'], qc_scrap: ['Scrap / kanibal', '▣'], scrap_warehouse: ['Gudang Scrap Laptop', '▣'], qc_dispatch: ['Unit perlu cek akhir', '⇄'], parts_stock: ['Sparepart Pusat', '▧'], inventory: ['Produk & stok', '▧'], transfers: ['Mutasi stok', '⇄'], cashier: ['Kasir', '▣'], service: ['Servis pelanggan', '⌁'], warranty: ['Garansi', '◈'], contacts: ['Pelanggan & supplier', '♙'], finance: ['Keuangan', 'Rp'], employees: ['Data karyawan', '♙'], reports: ['Laporan', '▥'], return_reports: ['Laporan Return', '↩'], branches: ['Pengaturan Aplikasi', '⌂'] };
 
 function toast(message, error = false) {
   const old = document.querySelector('.toast');
@@ -228,7 +228,7 @@ function showShell() {
     ['Laptop masuk', '⌁', ['receiving','qc_workflow']],
     ['Stok', '▧', ['inventory','parts_stock','transfers','scrap_warehouse']],
     ['Penjualan & layanan', '▣', ['orders','service','warranty','contacts']],
-    ['Keuangan & laporan', 'Rp', ['finance','reports','return_reports']],
+    ['Keuangan & laporan', 'Rp', ['finance','employees','reports','return_reports']],
     ['Pengaturan', '⚙', ['branches']],
   ];
   const centralAdminNavGroups = [
@@ -645,6 +645,7 @@ async function showPage(name, { background = false } = {}) {
     else if (name === 'warranty') await warrantyPage(page);
     else if (name === 'contacts') await contactsPage(page, canManage() ? state.contactTab || 'suppliers' : 'customers');
     else if (name === 'finance') await financePage(page);
+    else if (name === 'employees') await employeesPage(page);
     else if (name === 'branches') await branchesPage(page);
     else if (name === 'reports') await reportsPage(page);
     else if (name === 'return_reports') await returnReportsPage(page);
@@ -5618,14 +5619,186 @@ async function contactsPage(page, type) {
   }));
 }
 
-function cashEntryModal(direction) {
+function employeeFormModal(employee = null) {
+  if (!canManage()) {
+    toast('Data karyawan hanya dapat dikelola role Pemilik.', true);
+    return;
+  }
+  const branchOptions = state.branches.map((branch) => `<option value="${branch.id}" ${branch.id === (employee?.branch_id || state.branchId) ? 'selected' : ''}>${esc(branch.name)}</option>`).join('');
+  const host = openModal(employee ? 'Ubah data karyawan' : 'Tambah karyawan', 'Data ini dipakai untuk menghubungkan pembayaran gaji dan bonus ke laporan.', `<div class="form-grid">
+    <div class="field"><label>Nama lengkap</label><input name="full_name" maxlength="120" value="${esc(employee?.full_name || '')}" required /></div>
+    <div class="field"><label>Cabang</label><select name="branch_id" required>${branchOptions}</select></div>
+    <div class="field"><label>Nomor telepon</label><input name="phone" type="tel" maxlength="30" value="${esc(employee?.phone || '')}" placeholder="08…" required /></div>
+    <div class="field"><label>Gaji pokok per bulan (Rp)</label><input name="base_salary" type="number" min="0" step="1000" value="${Number(employee?.base_salary || 0)}" required /></div>
+    <div class="field full"><label>Alamat</label><textarea name="address" maxlength="500" required>${esc(employee?.address || '')}</textarea></div>
+    <div class="field"><label>Bonus acuan (Rp)</label><input name="bonus_amount" type="number" min="0" step="1000" value="${Number(employee?.bonus_amount || 0)}" required /><small class="field-hint">Nominal bonus bisa disesuaikan saat dicatat sebagai pengeluaran.</small></div>
+    ${employee ? `<label class="employee-active-toggle"><input name="is_active" type="checkbox" ${employee.is_active ? 'checked' : ''} /> Karyawan aktif</label>` : ''}
+  </div>`, async (form) => {
+    if (!canManage() || !state.organization?.id) throw new Error('Akses mengelola karyawan ditolak.');
+    const payload = {
+      organization_id: state.organization.id,
+      branch_id: String(form.get('branch_id')),
+      full_name: String(form.get('full_name') || '').trim(),
+      address: String(form.get('address') || '').trim(),
+      phone: String(form.get('phone') || '').trim(),
+      base_salary: Number(form.get('base_salary')),
+      bonus_amount: Number(form.get('bonus_amount')),
+      is_active: employee ? form.has('is_active') : true,
+    };
+    if (!payload.full_name || !payload.phone || !payload.address) throw new Error('Nama, alamat, dan nomor telepon wajib diisi.');
+    if (!Number.isFinite(payload.base_salary) || payload.base_salary < 0 || !Number.isFinite(payload.bonus_amount) || payload.bonus_amount < 0) throw new Error('Nominal gaji dan bonus harus nol atau lebih.');
+    let result;
+    if (employee) {
+      result = await supabase.from('employees').update(payload).eq('id', employee.id).eq('organization_id', state.organization.id).select('id');
+      if (!result.error && !result.data?.length) throw new Error('Data karyawan tidak ditemukan atau akses ditolak.');
+    } else {
+      payload.created_by = state.user.id;
+      result = await supabase.from('employees').insert(payload).select('id');
+    }
+    if (result.error?.code === '23505') throw new Error('Nama karyawan itu sudah terdaftar di cabang tersebut.');
+    if (result.error) throw result.error;
+    toast(employee ? 'Data karyawan diperbarui.' : 'Karyawan ditambahkan.');
+    await showPage('employees');
+  }, employee ? 'Simpan perubahan' : 'Simpan karyawan');
+  return host;
+}
+
+async function employeesPage(page) {
+  if (!canManage()) throw new Error('Data karyawan hanya tersedia untuk role Pemilik.');
+  const organizationId = state.organization.id;
+  const { data, error } = await supabase.from('employees')
+    .select('id,branch_id,full_name,address,phone,base_salary,bonus_amount,is_active,created_at,branches(name)')
+    .eq('organization_id', organizationId).order('full_name');
+  if (error) throw error;
+  const employees = data || [];
+  const active = employees.filter((employee) => employee.is_active);
+  const salaryTotal = active.reduce((sum, employee) => sum + Number(employee.base_salary || 0), 0);
+  const bonusTotal = active.reduce((sum, employee) => sum + Number(employee.bonus_amount || 0), 0);
+  const rowMarkup = (employee) => `<tr data-employee-search="${esc([employee.full_name,employee.address,employee.phone,employee.branches?.name].join(' ').toLocaleLowerCase('id-ID'))}" data-employee-branch="${employee.branch_id}" data-employee-active="${employee.is_active}">
+    <td class="product-name" data-label="Karyawan">${esc(employee.full_name)}${employee.is_active ? '' : '<div class="field-hint"><span class="pill gray">Tidak aktif</span></div>'}</td>
+    <td data-label="Cabang">${esc(employee.branches?.name || branchName(employee.branch_id))}</td>
+    <td data-label="Telepon">${esc(employee.phone || '—')}</td>
+    <td data-label="Alamat">${esc(employee.address || '—')}</td>
+    <td data-label="Gaji pokok">${money(employee.base_salary)}</td>
+    <td data-label="Bonus acuan">${money(employee.bonus_amount)}</td>
+    <td data-label="Aksi"><div class="actions-cell"><button type="button" class="small-btn" data-edit-employee="${employee.id}">Edit</button><button type="button" class="small-btn ${employee.is_active ? 'danger' : ''}" data-toggle-employee="${employee.id}">${employee.is_active ? 'Nonaktifkan' : 'Aktifkan'}</button></div></td>
+  </tr>`;
+  page.innerHTML = `${header('Data karyawan', 'Simpan data pegawai tiap cabang. Gaji dan bonus yang dicatat di Keuangan akan tertaut ke karyawan ini.', '<button type="button" class="btn primary" id="add-employee">＋ Tambah karyawan</button>')}
+    <div class="cards employee-summary">
+      <article class="card"><div class="card-label">Karyawan aktif</div><div class="card-value">${active.length}<small> orang</small></div><div class="card-sub">Dari ${employees.length} data terdaftar</div></article>
+      <article class="card"><div class="card-label">Total gaji pokok acuan</div><div class="card-value employee-summary-money">${money(salaryTotal)}</div><div class="card-sub">Jumlah per bulan untuk yang aktif</div></article>
+      <article class="card"><div class="card-label">Total bonus acuan</div><div class="card-value employee-summary-money">${money(bonusTotal)}</div><div class="card-sub">Nominal acuan, dapat disesuaikan saat dibayar</div></article>
+    </div>
+    <section class="panel table-panel employee-panel"><div class="panel-head"><div><div class="panel-title">Daftar karyawan</div><div class="panel-sub" id="employee-count">${employees.length} data · informasi gaji dan kontak hanya terlihat Pemilik</div></div><div class="employee-filters"><input type="search" class="search" id="employee-search" placeholder="Cari nama, alamat, atau telepon" aria-label="Cari karyawan" /><select class="status-select" id="employee-branch-filter" aria-label="Filter cabang"><option value="all">Semua cabang</option>${state.branches.map((branch) => `<option value="${branch.id}">${esc(branch.name)}</option>`).join('')}</select><select class="status-select" id="employee-status-filter" aria-label="Filter status"><option value="active">Aktif</option><option value="all">Semua status</option><option value="inactive">Tidak aktif</option></select></div></div>
+    <div class="employee-guidance">Pilih <b>Keuangan → Pengeluaran → Gaji</b> atau <b>Bonus penjualan</b> untuk mencatat pembayaran berdasarkan daftar karyawan aktif.</div>
+    <div class="table-wrap employee-table-wrap"><table class="employee-table"><thead><tr><th>KARYAWAN</th><th>CABANG</th><th>TELEPON</th><th>ALAMAT</th><th>GAJI POKOK / BULAN</th><th>BONUS ACUAN</th><th>AKSI</th></tr></thead><tbody id="employee-rows">${employees.map(rowMarkup).join('') || '<tr data-employee-empty><td colspan="7"><div class="empty"><b>Belum ada karyawan</b>Tambahkan nama, kontak, dan nominal gaji untuk mulai mencatat payroll.</div></td></tr>'}</tbody></table></div></section>`;
+  const search = page.querySelector('#employee-search');
+  const branchFilter = page.querySelector('#employee-branch-filter');
+  const statusFilter = page.querySelector('#employee-status-filter');
+  const rows = [...page.querySelectorAll('#employee-rows tr[data-employee-search]')];
+  const render = () => {
+    const term = search.value.trim().toLocaleLowerCase('id-ID');
+    const matches = rows.filter((row) => (!term || row.dataset.employeeSearch.includes(term))
+      && (branchFilter.value === 'all' || row.dataset.employeeBranch === branchFilter.value)
+      && (statusFilter.value === 'all' || row.dataset.employeeActive === String(statusFilter.value === 'active')));
+    rows.forEach((row) => { row.hidden = !matches.includes(row); });
+    page.querySelector('[data-employee-empty]')?.remove();
+    if (!matches.length) page.querySelector('#employee-rows').insertAdjacentHTML('beforeend', '<tr data-employee-empty><td colspan="7"><div class="empty">Tidak ada karyawan yang cocok dengan pencarian ini.</div></td></tr>');
+    page.querySelector('#employee-count').textContent = `${matches.length} karyawan ditampilkan · ${employees.length} data terdaftar`;
+  };
+  search.addEventListener('input', render);
+  branchFilter.addEventListener('change', render);
+  statusFilter.addEventListener('change', render);
+  page.querySelector('#add-employee').addEventListener('click', () => employeeFormModal());
+  page.querySelectorAll('[data-edit-employee]').forEach((button) => button.addEventListener('click', () => {
+    const employee = employees.find((item) => item.id === button.dataset.editEmployee);
+    if (employee) employeeFormModal(employee);
+  }));
+  page.querySelectorAll('[data-toggle-employee]').forEach((button) => button.addEventListener('click', async () => {
+    const employee = employees.find((item) => item.id === button.dataset.toggleEmployee);
+    if (!employee || !canManage()) return;
+    const isActive = !employee.is_active;
+    if (!window.confirm(`${isActive ? 'Aktifkan kembali' : 'Nonaktifkan'} ${employee.full_name}? Riwayat penggajian lama tetap tersimpan.`)) return;
+    button.disabled = true;
+    try {
+      checkError(await supabase.from('employees').update({ is_active: isActive }).eq('id', employee.id).eq('organization_id', organizationId).select('id'));
+      toast(isActive ? 'Karyawan diaktifkan.' : 'Karyawan dinonaktifkan.');
+      await showPage('employees');
+    } catch (toggleError) {
+      toast(toggleError.message || 'Status karyawan belum berhasil diubah.', true);
+      button.disabled = false;
+    }
+  }));
+}
+
+async function cashEntryModal(direction) {
   if (direction === 'expense' && !canManage()) {
     toast('Hanya role Pemilik yang dapat mencatat pengeluaran.', true);
     return;
   }
   const income = direction === 'income';
   const categories = income ? ['Pemasukan lain'] : ['Operasional toko','Transportasi','Utilitas','Gaji','Bonus penjualan','Perbaikan','Lainnya'];
-  openModal(income ? 'Catat pemasukan lain' : 'Catat pengeluaran', income ? 'Pemasukan penjualan dan pembayaran piutang tercatat otomatis.' : 'Input hanya untuk Pemilik. Catatan masuk ke laporan Pemilik dan ringkasan Investor.', `<div class="form-grid">${branchField()}<div class="field"><label>Kategori</label><select name="category">${categories.map((item) => `<option>${item}</option>`).join('')}</select></div><div class="field"><label>Nominal</label><input name="amount" type="number" min="1" required /></div><div class="field full"><label>Keterangan</label><input name="description" required placeholder="Contoh: listrik bulan ini" /></div></div>`, async (form) => { if (direction === 'expense' && !canManage()) throw new Error('Hanya role Pemilik yang dapat mencatat pengeluaran.'); const { error } = await supabase.rpc('add_manual_cash_transaction', { _branch_id: form.get('branch_id'), _direction: direction, _category: form.get('category'), _amount: Number(form.get('amount')), _description: String(form.get('description')).trim() }); if (error) throw error; toast(income ? 'Pemasukan tercatat.' : 'Pengeluaran tercatat.'); await showPage('finance'); }, 'Simpan transaksi');
+  const organizationId = state.organization?.id;
+  let employees = [];
+  if (!income) {
+    const { data, error } = await supabase.from('employees').select('id,branch_id,full_name,base_salary,bonus_amount,is_active').eq('organization_id', organizationId).eq('is_active', true).order('full_name');
+    if (error) { toast(error.message || 'Daftar karyawan belum bisa dimuat.', true); return; }
+    employees = data || [];
+  }
+  const host = openModal(income ? 'Catat pemasukan lain' : 'Catat pengeluaran', income ? 'Pemasukan penjualan dan pembayaran piutang tercatat otomatis.' : 'Input hanya untuk Pemilik. Pengeluaran akan tercatat pada laporan Pemilik dan ringkasan Investor.', `<div class="form-grid">${branchField()}<div class="field"><label>Kategori</label><select name="category">${categories.map((item) => `<option>${item}</option>`).join('')}</select></div><div class="field full" data-payroll-field hidden><label>Karyawan</label><select name="employee_id"><option value="">Pilih karyawan</option></select><small class="field-hint" data-payroll-hint></small></div><div class="field"><label>Nominal</label><input name="amount" type="number" min="1" step="1000" required /></div><div class="field full"><label>Keterangan</label><input name="description" required placeholder="Contoh: listrik bulan ini" /></div></div>`, async (form) => {
+    if (direction === 'expense' && !canManage()) throw new Error('Hanya role Pemilik yang dapat mencatat pengeluaran.');
+    const category = String(form.get('category'));
+    const needsEmployee = direction === 'expense' && ['Gaji','Bonus penjualan'].includes(category);
+    const employeeId = needsEmployee ? String(form.get('employee_id') || '') : '';
+    if (needsEmployee && !employeeId) throw new Error('Pilih karyawan untuk mencatat gaji atau bonus.');
+    const { error } = await supabase.rpc('add_manual_cash_transaction', { _branch_id: form.get('branch_id'), _direction: direction, _category: category, _amount: Number(form.get('amount')), _description: String(form.get('description')).trim(), _employee_id: employeeId || null });
+    if (error) throw error;
+    toast(income ? 'Pemasukan tercatat.' : 'Pengeluaran tercatat.');
+    await showPage('finance');
+  }, 'Simpan transaksi');
+  const form = host.querySelector('#active-modal');
+  const categoryField = form.querySelector('[name="category"]');
+  const branchSelect = form.querySelector('[name="branch_id"]');
+  const payrollField = form.querySelector('[data-payroll-field]');
+  const employeeSelect = form.querySelector('[name="employee_id"]');
+  const amountField = form.querySelector('[name="amount"]');
+  const descriptionField = form.querySelector('[name="description"]');
+  const hint = form.querySelector('[data-payroll-hint]');
+  let amountEdited = false;
+  let generatedDescription = '';
+  const renderEmployees = () => {
+    const selected = employeeSelect.value;
+    const rows = employees.filter((employee) => employee.branch_id === branchSelect.value);
+    employeeSelect.innerHTML = `<option value="">Pilih karyawan</option>${rows.map((employee) => `<option value="${employee.id}">${esc(employee.full_name)} · ${money(employee.base_salary)} / bulan</option>`).join('')}`;
+    if (rows.some((employee) => employee.id === selected)) employeeSelect.value = selected;
+    hint.textContent = rows.length ? `${rows.length} karyawan aktif di ${branchName(branchSelect.value)}.` : `Belum ada karyawan aktif di ${branchName(branchSelect.value)}. Tambahkan dulu dari menu Data karyawan.`;
+  };
+  const updatePayroll = (resetDefault = false) => {
+    const category = categoryField.value;
+    const needsEmployee = direction === 'expense' && ['Gaji','Bonus penjualan'].includes(category);
+    const oldWasGenerated = generatedDescription && descriptionField.value === generatedDescription;
+    payrollField.hidden = !needsEmployee;
+    employeeSelect.required = needsEmployee;
+    renderEmployees();
+    generatedDescription = needsEmployee ? `${category === 'Gaji' ? 'Pembayaran gaji pokok' : 'Bonus penjualan'} · ${new Date().toLocaleDateString('id-ID',{month:'long',year:'numeric'})}` : '';
+    if (needsEmployee && (!descriptionField.value || oldWasGenerated)) descriptionField.value = generatedDescription;
+    else if (!needsEmployee && oldWasGenerated) descriptionField.value = '';
+    if (resetDefault) amountEdited = false;
+    const employee = employees.find((item) => item.id === employeeSelect.value && item.branch_id === branchSelect.value);
+    if (employee && needsEmployee && !amountEdited) amountField.value = Number(category === 'Gaji' ? employee.base_salary : employee.bonus_amount) || '';
+    else if (needsEmployee && !employee && !amountEdited) amountField.value = '';
+    if (!needsEmployee) employeeSelect.value = '';
+  };
+  categoryField.addEventListener('change', () => updatePayroll(true));
+  branchSelect.addEventListener('change', () => updatePayroll(false));
+  employeeSelect.addEventListener('change', () => {
+    amountEdited = false;
+    const employee = employees.find((item) => item.id === employeeSelect.value && item.branch_id === branchSelect.value);
+    if (employee) amountField.value = Number(categoryField.value === 'Gaji' ? employee.base_salary : employee.bonus_amount) || '';
+    else amountField.value = '';
+  });
+  amountField.addEventListener('input', () => { amountEdited = true; });
+  if (!income) updatePayroll();
 }
 
 function partyPaymentModal(sourceType, entry, remaining, returnPage = 'finance') {
@@ -5639,7 +5812,7 @@ async function financePage(page) {
   const filter = canManage() ? state.financeBranch : state.profile.branch_id;
   const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0,0,0,0);
   const monthIso = monthStart.toISOString();
-  let cashQuery = supabase.from('cash_transactions').select('id,branch_id,direction,category,amount,description,source_type,source_id,created_at,branches(name),customers(name),suppliers(name)').gte('created_at', monthIso).order('created_at', { ascending: false });
+  let cashQuery = supabase.from('cash_transactions').select('id,branch_id,direction,category,amount,description,source_type,source_id,employee_id,created_at,branches(name),customers(name),suppliers(name),employee:employees(full_name)').gte('created_at', monthIso).order('created_at', { ascending: false });
   let salesQuery = supabase.from('sales').select('id,branch_id,receipt_number,customer_name,total,paid_amount,due_date,created_at,customers(name),branches(name)').order('created_at', { ascending: false });
   let serviceQuery = supabase.from('service_tickets').select('id,branch_id,ticket_number,customer_name,final_cost,paid_amount,due_date,created_at,branches(name)').eq('status','handed_over').order('created_at', { ascending: false });
   if (filter !== 'all') { cashQuery = cashQuery.eq('branch_id', filter); salesQuery = salesQuery.eq('branch_id', filter); serviceQuery = serviceQuery.eq('branch_id', filter); }
@@ -5671,10 +5844,11 @@ async function financePage(page) {
       sale?`Nota ${sale.receipt_number}${party?` · Pembeli: ${party}`:''}`:
       service?`Tiket ${service.ticket_number}${party?` · Pelanggan: ${party}`:''}`:
       party?`${entry.customers?.name?'Pelanggan':'Supplier'}: ${party}`:(entry.description||'—');
-    return {sale,service,party,source,sourceLabel:cashSourceLabel[entry.source_type]||'Transaksi kas'};
+    const employeeName = entry.employee?.full_name || '';
+    return {sale,service,party,source:employeeName ? `${entry.category} · ${employeeName}` : source,employeeName,sourceLabel:cashSourceLabel[entry.source_type]||'Transaksi kas'};
   };
   const activityRows = cash.map((entry) => {
-    const detail=cashDetails(entry),searchText=[entry.category,entry.description,entry.source_type,entry.source_id,entry.branches?.name,detail.source,detail.party,detail.sale?.receipt_number].join(' ').toLocaleLowerCase('id-ID');
+    const detail=cashDetails(entry),searchText=[entry.category,entry.description,entry.employee?.full_name,entry.source_type,entry.source_id,entry.branches?.name,detail.source,detail.party,detail.sale?.receipt_number].join(' ').toLocaleLowerCase('id-ID');
     return `<tr data-cash-direction="${esc(entry.direction)}" data-cash-date="${new Date(entry.created_at).toLocaleDateString('sv-SE')}" data-cash-search="${esc(searchText)}" data-cash-id="${entry.id}"><td class="product-name">${new Date(entry.created_at).toLocaleString('id-ID')}<div class="field-hint">${esc(entry.branches?.name || branchName(entry.branch_id))}</div></td><td>${esc(entry.category)}</td><td>${esc(detail.source)}<div class="field-hint">${esc(entry.description||detail.sourceLabel)}</div></td><td><span class="pill ${entry.direction === 'income' ? 'blue' : 'warn'}">${entry.direction === 'income' ? 'Masuk' : 'Keluar'}</span></td><td><b>${money(entry.amount)}</b></td><td><button type="button" class="small-btn" data-cash-detail="${entry.id}">Lihat detail</button></td></tr>`;
   }).join('');
   page.innerHTML = `${header('Keuangan cabang', `Arus kas bulan ${monthStart.toLocaleDateString('id-ID',{month:'long',year:'numeric'})}. Pemasukan dan pengeluaran dihitung dari uang yang benar-benar dibayar.`, `${branchControl}<button class="btn" id="add-income">＋ Pemasukan</button><button class="btn primary" id="add-expense">− Pengeluaran</button>`)}
@@ -5751,7 +5925,7 @@ async function financePage(page) {
   page.querySelectorAll('[data-cash-detail]').forEach(button=>button.addEventListener('click',()=>{
     const entry=cash.find(item=>item.id===button.dataset.cashDetail);if(!entry)return;
     const detail=cashDetails(entry);const saleButton=detail.sale?`<button type="button" class="btn primary" data-cash-open-sale="${detail.sale.id}">Buka nota penjualan</button>`:'';
-    const rows=[['Waktu',new Date(entry.created_at).toLocaleString('id-ID')],['Cabang',entry.branches?.name||branchName(entry.branch_id)],['Jenis transaksi',detail.sourceLabel],['Kategori',entry.category],['Arah kas',entry.direction==='income'?'Kas masuk':'Kas keluar'],['Nominal',money(entry.amount)],['Referensi',detail.source],['Keterangan',entry.description||'—']];
+    const rows=[['Waktu',new Date(entry.created_at).toLocaleString('id-ID')],['Cabang',entry.branches?.name||branchName(entry.branch_id)],['Jenis transaksi',detail.sourceLabel],['Kategori',entry.category],...(detail.employeeName?[['Karyawan',detail.employeeName]]:[]),['Arah kas',entry.direction==='income'?'Kas masuk':'Kas keluar'],['Nominal',money(entry.amount)],['Referensi',detail.source],['Keterangan',entry.description||'—']];
     const host=openModal('Detail transaksi keuangan',detail.source,`<dl class="finance-detail-totals">${rows.map(([label,value])=>`<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>${saleButton}`,null);
     host.querySelector('[data-cash-open-sale]')?.addEventListener('click',event=>openSaleReceipt(event.currentTarget.dataset.cashOpenSale,event.currentTarget));
   }));
