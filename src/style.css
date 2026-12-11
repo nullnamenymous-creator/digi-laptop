@@ -1738,33 +1738,34 @@ button.storefront-card:focus-visible { outline: 2px solid #17633e; outline-offse
 }
 .public-assistant-float > button { pointer-events: auto; cursor: pointer; font: inherit; }
 .public-assistant-float-message {
-  position: relative; max-width: min(290px, calc(100vw - 36px)); padding: 10px 13px;
-  border: 1px solid #c5dfce; border-radius: 14px 14px 14px 5px;
-  background: #fff; color: #184532; box-shadow: 0 8px 24px #123b2826;
-  font-size: 12px !important; font-weight: 750; letter-spacing: .035em; line-height: 1.4; text-align: left;
+  --assistant-cloud: #fff0bf;
+  position: relative; z-index: 0; isolation: isolate;
+  max-width: min(250px, calc(100vw - 36px)); padding: 12px 15px;
+  border: 0; border-radius: 24px; background: var(--assistant-cloud); color: #184532;
+  filter: drop-shadow(0 5px 9px #5b512433);
+  font-size: 11px !important; font-weight: 800; letter-spacing: .045em; line-height: 1.4; text-align: left;
   text-transform: uppercase;
   animation: public-assistant-message-in .45s cubic-bezier(.2,.8,.2,1) both;
 }
+.public-assistant-float-message::before {
+  position: absolute; z-index: -1; top: -5px; left: 20px; width: 24px; height: 19px;
+  border-radius: 50%; background: var(--assistant-cloud); content: '';
+  box-shadow: 17px -4px 0 1px var(--assistant-cloud), 37px -2px 0 -1px var(--assistant-cloud), 56px 0 0 -3px var(--assistant-cloud);
+}
 .public-assistant-float-message::after {
-  position: absolute; bottom: -6px; left: 18px; width: 10px; height: 10px;
-  border-right: 1px solid #c5dfce; border-bottom: 1px solid #c5dfce;
-  background: #fff; content: ''; transform: rotate(45deg);
+  position: absolute; bottom: -6px; left: 22px; width: 13px; height: 13px;
+  border: 0; border-radius: 2px 2px 8px 2px; background: var(--assistant-cloud);
+  content: ''; transform: rotate(45deg);
 }
 .public-assistant-float-bot {
-  position: relative; display: grid; place-items: center; width: 78px; height: 78px;
-  padding: 4px; border: 1px solid #91dfbf; border-radius: 24px;
-  background: #f5f6f2;
-  box-shadow: 0 9px 22px #073c2b45, inset 0 1px #ffffffb8;
-  isolation: isolate; transition: transform .2s ease, box-shadow .2s ease;
+  position: relative; display: grid; place-items: center; width: 92px; height: 92px;
+  padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none;
+  transition: transform .2s ease;
 }
-.public-assistant-float-bot:hover { transform: translateY(-3px) scale(1.04); box-shadow: 0 12px 26px #073c2b55, inset 0 1px #ffffff70; }
+.public-assistant-float-bot:hover { transform: translateY(-3px) scale(1.04); }
 .public-assistant-float-bot:focus-visible,
 .public-assistant-float-message:focus-visible { outline: 3px solid #e9c56e; outline-offset: 3px; }
-.public-assistant-bot-art { position: relative; z-index: 1; display: block; width: 100%; height: 100%; border-radius: 19px; object-fit: contain; animation: public-assistant-bot-bob 3.1s ease-in-out infinite; }
-.public-assistant-bot-glow {
-  position: absolute; inset: 7px; z-index: 0; border-radius: 19px;
-  background: #27df9d66; filter: blur(12px); animation: public-assistant-bot-glow 2.6s ease-in-out infinite;
-}
+.public-assistant-bot-art { position: relative; z-index: 1; display: block; width: 100%; height: 100%; object-fit: contain; mix-blend-mode: darken; animation: public-assistant-bot-bob 3.1s ease-in-out infinite; }
 body:has(dialog[open]) .public-assistant-float { visibility: hidden; }
 @keyframes public-assistant-message-in {
   from { opacity: 0; transform: translateY(8px) scale(.97); }
@@ -1773,10 +1774,6 @@ body:has(dialog[open]) .public-assistant-float { visibility: hidden; }
 @keyframes public-assistant-bot-bob {
   0%, 100% { transform: translateY(1px) rotate(-2deg); }
   50% { transform: translateY(-3px) rotate(2deg); }
-}
-@keyframes public-assistant-bot-glow {
-  0%, 100% { opacity: .48; transform: scale(.94); }
-  50% { opacity: .9; transform: scale(1.06); }
 }
 .public-assistant-dialog > header { align-items: center; }
 .public-assistant-dialog > header h2 { margin-top: 2px; }
@@ -1816,8 +1813,7 @@ body:has(dialog[open]) .public-assistant-float { visibility: hidden; }
 }
 @media (prefers-reduced-motion: reduce) {
   .public-assistant-float-message,
-  .public-assistant-bot-art,
-  .public-assistant-bot-glow { animation: none; }
+  .public-assistant-bot-art { animation: none; }
   .public-assistant-float-bot { transition: none; }
 }
 .storefront-footer nav { display: flex; flex-wrap: wrap; gap: 8px 18px; }

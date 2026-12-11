@@ -6014,7 +6014,6 @@ function mountPublicCatalogAssistant({ products, branch }) {
     </button>
     <button type="button" class="public-assistant-float-bot" data-open-public-assistant aria-label="Buka asisten laptop">
       <img class="public-assistant-bot-art" src="/public-assistant-robot.jpg" alt="" />
-      <span class="public-assistant-bot-glow" aria-hidden="true"></span>
     </button>`;
   document.body.append(widget);
   widget.querySelectorAll('[data-open-public-assistant]').forEach((button) => button.addEventListener('click', () => {
